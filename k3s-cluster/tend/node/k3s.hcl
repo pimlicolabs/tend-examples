@@ -8,8 +8,7 @@ variable "private_ip" { type = string } # read by the other nodes
 variable "first" { type = bool }        # read by the other nodes
 
 locals {
-  first     = [for name, server in fleet.groups.servers : name if server.vars.first][0]
-  first_url = "https://${fleet.hosts[local.first].vars.private_ip}:6443"
+  first_ip = [for server in fleet.groups.servers : server.vars.private_ip if server.vars.first][0]
 
   # The interface of the VPC. flannel would take the public one.
   interface = [for name, interface in host.interfaces : name if contains(interface.ipv4, var.private_ip)][0]
@@ -38,7 +37,7 @@ file "token" {
 # another server while the cluster runs.
 file "join" {
   path    = "${directory.config.path}/join.yaml"
-  content = var.first ? "cluster-init: true\n" : "server: ${local.first_url}\n"
+  content = var.first ? "cluster-init: true\n" : "server: https://${local.first_ip}:6443\n"
 }
 
 # The unit of k3s's install script. KillMode=process leaves the containers running
@@ -70,5 +69,5 @@ systemd_service "k3s" {
     WantedBy=multi-user.target
   EOT
   restarted_by = [download.k3s, file.config]
-  depends_on   = [file.token, file.join, exec.may_join]
+  depends_on   = [file.token, file.join, exec.may_start]
 }
