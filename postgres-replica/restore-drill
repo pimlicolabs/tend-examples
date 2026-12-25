@@ -25,20 +25,20 @@ done
 [ "$archived" = t ] || { echo "FAIL  $wal did not reach the bucket within a minute"; exit 1; }
 
 echo "== a new machine"
-trap 'echo "== the machine goes"; terraform -chdir=drill destroy -auto-approve -input=false -no-color | tail -1' EXIT
-terraform -chdir=drill init -input=false >/dev/null
-terraform -chdir=drill apply -auto-approve -input=false -no-color | grep '^Apply'
+trap 'echo "== the machine goes"; terraform -chdir=terraform/drill destroy -auto-approve -input=false -no-color | tail -1' EXIT
+terraform -chdir=terraform/drill init -input=false >/dev/null
+terraform -chdir=terraform/drill apply -auto-approve -input=false -no-color | grep '^Apply'
 
 echo "== the latest backup on it"
-(cd drill && tend apply -f fleet.hcl --yes)
+tend apply -f tend/drill.hcl --yes
 
 for _ in {1..60}; do # it is still replaying WAL at first
-  found=$(postgres drill/ssh_config pg-drill "select at from drill where id = '$row'" 2>/dev/null) || true
+  found=$(postgres ssh_config.drill pg-drill "select at from drill where id = '$row'" 2>/dev/null) || true
   [ -n "$found" ] && break
   sleep 1
 done
 if [ -z "$found" ]; then
-  ssh -F drill/ssh_config pg-drill 'tail -n 20 /var/log/postgresql/postgresql-17-main.log' || true
+  ssh -F ssh_config.drill pg-drill 'tail -n 20 /var/log/postgresql/postgresql-17-main.log' || true
   echo "FAIL  the row $row is not in the restored database"
   exit 1
 fi

@@ -41,7 +41,7 @@ resource "digitalocean_spaces_key" "backups" {
 
 resource "local_sensitive_file" "backup_key" {
   for_each             = digitalocean_spaces_key.backups
-  filename             = "${path.module}/secrets/backup-${each.key}.json"
+  filename             = "${path.module}/../secrets/backup-${each.key}.json"
   file_permission      = "0600"
   directory_permission = "0700"
   content              = jsonencode({ id = each.value.access_key, secret = each.value.secret_key })

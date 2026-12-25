@@ -1,4 +1,5 @@
-# The passwords, and every file that is made for tend and ssh.
+# The passwords, and every file that is made for tend and ssh. They lie one level
+# up, beside fleet.hcl.
 
 resource "random_password" "role" {
   for_each = toset(["app", "replicator"])
@@ -8,7 +9,7 @@ resource "random_password" "role" {
 
 resource "local_sensitive_file" "password" {
   for_each             = random_password.role
-  filename             = "${path.module}/secrets/${each.key}.password"
+  filename             = "${path.module}/../secrets/${each.key}.password"
   content              = each.value.result
   file_permission      = "0600"
   directory_permission = "0700"
@@ -16,7 +17,7 @@ resource "local_sensitive_file" "password" {
 
 # What fleet.hcl reads.
 resource "local_file" "postgres" {
-  filename        = "${path.module}/postgres.json"
+  filename        = "${path.module}/../postgres.json"
   file_permission = "0444" # generated
   content = jsonencode({
     machines = {
@@ -42,7 +43,7 @@ resource "local_file" "postgres" {
 }
 
 resource "local_file" "ssh_config" {
-  filename        = "${path.module}/ssh_config"
+  filename        = "${path.module}/../ssh_config"
   file_permission = "0444" # generated
   content = templatefile("${path.module}/templates/ssh_config.tftpl", {
     ssh_key  = var.ssh_key

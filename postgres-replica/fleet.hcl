@@ -1,5 +1,5 @@
 # What runs where. The machines, their addresses and which one is the primary are
-# in postgres.json, which Terraform writes from machines.auto.tfvars.
+# in postgres.json, which Terraform writes from terraform/machines.auto.tfvars.
 
 locals {
   pg = jsondecode(file("postgres.json"))

@@ -17,7 +17,7 @@ terraform {
 }
 
 locals {
-  pg = jsondecode(file("${path.module}/../postgres.json"))
+  pg = jsondecode(file("${path.module}/../../postgres.json"))
 }
 
 data "digitalocean_ssh_key" "admin" {
@@ -45,7 +45,7 @@ resource "digitalocean_droplet" "drill" {
 }
 
 resource "local_file" "ssh_config" {
-  filename        = "${path.module}/ssh_config"
+  filename        = "${path.module}/../../ssh_config.drill"
   file_permission = "0444" # generated
   content = templatefile("${path.module}/../templates/ssh_config.tftpl", {
     ssh_key  = local.pg.drill.ssh_key
