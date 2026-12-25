@@ -8,6 +8,7 @@ configures them, and a `verify` script checks the result from outside.
 |---|---|
 | [wireguard-mesh](wireguard-mesh/) | Droplets in a WireGuard full mesh that a laptop can join, with a test page on every node, PostgreSQL on one, and Prometheus and Grafana that watch them all |
 | [k3s-cluster](k3s-cluster/) | A Kubernetes cluster of three k3s servers with embedded etcd and two agents, upgraded node by node |
+| [postgres-replica](postgres-replica/) | PostgreSQL 17 with a streaming replica, backups to a Spaces bucket, and a drill that restores them to a new machine |
 
 ## Running one
 
