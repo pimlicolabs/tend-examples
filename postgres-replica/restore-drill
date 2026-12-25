@@ -1,0 +1,44 @@
+#!/bin/bash
+# Proves that the backups can be restored: writes a row on the primary, restores
+# the latest backup to a new machine, looks for the row there, and destroys the
+# machine. It takes about 4 minutes. Only the row touches the database machines.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+primary=$(jq -r .primary postgres.json)
+row="$(date +%s)-$RANDOM"
+postgres() { # postgres <ssh_config> <machine> <sql>
+  ssh -F "$1" "$2" "cd / && runuser -u postgres -- psql -XqAt -v ON_ERROR_STOP=1 -d app" <<<"$3"
+}
+
+echo "== a row on $primary, and its WAL to the bucket"
+postgres ssh_config "$primary" "
+  create table if not exists drill (id text primary key, at timestamptz default now());
+  insert into drill (id) values ('$row');"
+wal=$(postgres ssh_config "$primary" "select pg_walfile_name(pg_switch_wal())")
+for _ in {1..60}; do
+  archived=$(postgres ssh_config "$primary" "select coalesce(last_archived_wal, '') >= '$wal' from pg_stat_archiver")
+  [ "$archived" = t ] && break
+  sleep 1
+done
+[ "$archived" = t ] || { echo "FAIL  $wal did not reach the bucket within a minute"; exit 1; }
+
+echo "== a new machine"
+trap 'echo "== the machine goes"; terraform -chdir=drill destroy -auto-approve -input=false -no-color | tail -1' EXIT
+terraform -chdir=drill init -input=false >/dev/null
+terraform -chdir=drill apply -auto-approve -input=false -no-color | grep '^Apply'
+
+echo "== the latest backup on it"
+(cd drill && tend apply -f fleet.hcl --yes)
+
+for _ in {1..60}; do # it is still replaying WAL at first
+  found=$(postgres drill/ssh_config pg-drill "select at from drill where id = '$row'" 2>/dev/null) || true
+  [ -n "$found" ] && break
+  sleep 1
+done
+if [ -z "$found" ]; then
+  ssh -F drill/ssh_config pg-drill 'tail -n 20 /var/log/postgresql/postgresql-17-main.log' || true
+  echo "FAIL  the row $row is not in the restored database"
+  exit 1
+fi
+echo "ok    the restored database has the row that was written at $found"
