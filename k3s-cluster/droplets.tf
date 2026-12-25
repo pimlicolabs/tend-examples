@@ -4,7 +4,6 @@
 variable "ssh_key" {
   description = "An ssh key by its name in your DigitalOcean account, and its private half on this machine."
   type        = object({ name = string, file = string })
-  default     = { name = "tend-sandbox", file = "~/.ssh/tend-sandbox" }
 }
 
 variable "region" {
@@ -91,6 +90,6 @@ resource "terraform_data" "ready" {
     timeout     = "5m"
   }
   provisioner "remote-exec" {
-    inline = ["cloud-init status --wait || [ $? -eq 2 ]"]
+    inline = ["cloud-init status --wait >/dev/null || [ $? -eq 2 ]"]
   }
 }

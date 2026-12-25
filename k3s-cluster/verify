@@ -20,6 +20,9 @@ export -f result check on
 ready() { [ "$(on "$api" kubectl get node "$1" -o "'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}'")" = True ]; }
 no_others() { [ "$(on "$api" kubectl get nodes -o "'jsonpath={.items[*].metadata.name}'" | tr ' ' '\n' | sort)" = "$(sort <<<"$names")" ]; }
 
+# flannel carries the traffic between pods, unencrypted. It must not take the public way.
+pods_private() { [ "$(on "$api" kubectl get node "$1" -o json | jq -r '.metadata.annotations["flannel.alpha.coreos.com/public-ip"]')" = "$2" ]; }
+
 # etcd's own answer: k3s has no etcdctl.
 etcd() {
   local tls=/var/lib/rancher/k3s/server/tls/etcd
@@ -56,6 +59,7 @@ all() {
   done
   while read -r name ip private_ip _; do
     check "the web server answers through $name ($private_ip:30080)" web "$private_ip" &
+    check "pods on $name reach the others through the VPC" pods_private "$name" "$private_ip" &
     ssh_answers "$name" "$ip" &
     filtered "$name" "$ip" 6443 "the API" &
     filtered "$name" "$ip" 10250 "the kubelet" &

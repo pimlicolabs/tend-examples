@@ -10,7 +10,8 @@ variable "first" { type = bool }        # read by the other nodes
 locals {
   first_ip = [for server in fleet.groups.servers : server.vars.private_ip if server.vars.first][0]
 
-  # The interface of the VPC. flannel would take the public one.
+  # The interface of the VPC. By itself, flannel takes the public one, and sends what
+  # pods say to each other over the internet in clear.
   interface = [for name, interface in host.interfaces : name if contains(interface.ipv4, var.private_ip)][0]
 }
 
@@ -32,8 +33,8 @@ file "token" {
   depends_on = directory.config
 }
 
-# How this node gets into the cluster. It matters when the node joins and never
-# again, so it is a file of its own that restarts nothing: "first" can move to
+# How this node gets into the cluster. A node that has joined knows the servers by
+# itself, so this is a file of its own that restarts nothing: "first" can move to
 # another server while the cluster runs.
 file "join" {
   path    = "${directory.config.path}/join.yaml"

@@ -14,3 +14,7 @@ nodes = {
   agent-1  = { role = "agent" }
   agent-2  = { role = "agent" }
 }
+
+# The key that Terraform puts on the machines, by its name at DigitalOcean, and its
+# private half here.
+ssh_key = { name = "tend-sandbox", file = "~/.ssh/tend-sandbox" }

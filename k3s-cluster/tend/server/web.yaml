@@ -12,10 +12,12 @@ spec:
     metadata:
       labels: { app: web }
     spec:
+      # One on a node, also while the cluster has only its first: the others wait.
       topologySpreadConstraints:
         - maxSkew: 1
+          minDomains: 3
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels: { app: web }
       containers:
