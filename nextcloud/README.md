@@ -1,76 +1,76 @@
 # Nextcloud on one server
 
 A production Nextcloud on one DigitalOcean droplet, without Docker or an installer:
-nginx, PHP-FPM, PostgreSQL and Redis as Nextcloud's admin manual sets them up, the
-users' files on a volume, a certificate of Let's Encrypt, a nightly encrypted backup,
-and a drill that restores it. Terraform makes the droplet, the volume, the bucket for
-the backups and all passwords; tend does everything on the machine.
+nginx, PHP-FPM, PostgreSQL and Redis as Nextcloud's admin manual sets them up, the users'
+files on a volume, a certificate of Let's Encrypt, a nightly encrypted backup, and a drill
+that restores it. Terraform makes the droplet, the volume, the bucket for the backups and
+all passwords; tend does everything on the machine.
 
 First [get tend with its postgres provider](../README.md#the-tend-they-need), and put a
-DigitalOcean token that may do everything into `DIGITALOCEAN_TOKEN`. In
-`cloud.auto.tfvars`, name an ssh key of your account in `ssh_key`. Then:
+DigitalOcean token with full access into `DIGITALOCEAN_TOKEN`. In `cloud.auto.tfvars`, set
+`ssh_key` to the name of an ssh key of your account. Then:
 
 ```sh
-terraform init && terraform apply   # the machine and the bucket: @TF@
-tend apply -f fleet.hcl --provider postgres=../bin/postgres   # Nextcloud: @TEND@
+terraform init && terraform apply   # the machine and the bucket: 2 minutes
+tend apply -f fleet.hcl --provider postgres=../bin/postgres   # Nextcloud: 4 minutes
 ./verify                            # does it work, and is nothing else open?
 ```
 
-Terraform prints the address. Log in as `admin`, with the password in
-`secrets/users/admin`. Without a domain of yours the address is `<ip>.sslip.io`, a
-public DNS service that leads to the IP in the name. For one of your own, set `domain` in
-`cloud.auto.tfvars` and point its A record at the droplet before the `tend apply`.
+The first `./verify` waits up to 5 minutes for Nextcloud's background jobs. Terraform
+prints the address: log in as `admin`, with the password in `secrets/users/admin`. The
+address is `<ip>.sslip.io`, a public DNS service that leads to the IP in the name. For a
+domain of your own, set `domain` in `cloud.auto.tfvars`, and point its A record at the
+droplet before the `tend apply`.
 
 ## Changing it
 
-After an edit, run the same commands; `tend plan` in the place of `tend apply` shows
-what would happen. `terraform apply` is only needed after `cloud.auto.tfvars`.
+After an edit, run the same commands; `tend plan` instead of `tend apply` only shows what
+would happen. Most changes take 20 seconds, and nobody notices: nginx and PHP reload, and
+tend tests a new config of theirs before it takes the place of the old one.
 
 | What | Where |
 |---|---|
-| Users, their groups, which apps are on and off | `cloud.auto.tfvars` |
+| Users, their groups, which apps are on and off | `cloud.auto.tfvars`, needs `terraform apply` too |
 | Nextcloud's settings | `tend/cloud/settings.config.php.tmpl` |
-| Settings that apps keep in the database, releases of the calendar and contacts | `tend/cloud/apps.hcl` |
+| Settings of apps, and the releases of calendar and contacts | `tend/cloud/apps.hcl` |
 | PHP and nginx | `tend/cloud/php.ini`, `php-fpm.conf`, `nginx.conf.tmpl` |
 | The version of Nextcloud | `tend/cloud/nextcloud.hcl` |
 
-- **An upgrade** is a new version and its checksum. tend turns maintenance mode on,
-  makes a backup, replaces the code and runs `occ upgrade`: @UPGRADE@. One major
-  version at a time, and first look if there are releases of the apps for it.
-- **A user who leaves the list** is disabled: no login, and what they shared is hidden
-  from the others, but the files stay. Back in the list, all of it is there again, with
-  the old password and not the new one in `secrets/users/`. To delete the files:
+- **An upgrade** is a new version and its checksum. tend turns maintenance mode on, makes a
+  backup, replaces the code and runs `occ upgrade`: 2 minutes, one of them without the
+  site. It goes to newer versions only, and by one major version at a time.
+- **A user who leaves the list** can't log in any more, and what they shared is hidden, but
+  their files stay. Back in the list, all of it is there again, with the old password and
+  not the new one in `secrets/users/`. To delete the files too:
   `ssh -F ssh_config cloud occ user:delete <name>`.
-- **Passwords** are only the first ones. Users change theirs in the browser, and tend
-  leaves them alone.
-- **Settings made in the browser** or with `occ` stay if this config does not name them,
-  except those in `config.php`, which tend deletes. There is no app store in the browser,
-  since the code belongs to root.
+- **Passwords** in `secrets/users/` are the first ones. Users change theirs in the browser.
+- **Settings made in the browser** stay if this config does not name them. Apps can't be
+  installed there, since the code belongs to root.
 
 ## Backups
 
 Every night at 00:30 UTC restic saves the files, the database and `config.php` to the
-bucket, with Nextcloud in maintenance mode for that time. It keeps 7 daily, 4 weekly and
-6 monthly ones. `./restore-drill` proves that they are good: it makes a second machine
-from the latest one, asks it for a file that `./verify` uploaded, and deletes it again
-(@DRILL@).
+bucket, in maintenance mode for some seconds. It keeps all backups of 7 days, then 4 weekly
+and 6 monthly ones. One more, now: `ssh -F ssh_config cloud systemctl start nextcloud-backup`.
 
-If the real machine is lost, set `restore = true` in `fleet.hcl`, run the commands from
-above, set it back and run `tend apply` again, which turns the backups on. Keep a copy of
-`secrets/` and `terraform.tfstate` elsewhere: without the password in there nobody can
-read the backups.
+`./restore-drill` proves that they are good, in 6 minutes: it makes a second machine from the
+latest backup, asks it for a file that `./verify` uploaded, and deletes the machine again. On
+the first day, make a backup after `./verify`, or that file is not in it.
+
+If the real machine is lost: set `restore = true` in `fleet.hcl`, run the three commands,
+set it back, and run `tend apply` again, which turns the backups on. Keep a copy of
+`secrets/` and `terraform.tfstate` elsewhere: without them nobody can read the backups.
 
 ## What it does not do
 
 - Mail: Nextcloud sends none. The settings file says which line to change.
-- Two-factor login is there, but nobody has to use it, since every client that syncs
-  files then needs an app password. To turn it on: `occ twofactorauth:enforce --on`.
-- Office documents, video calls with many people and full-text search need more servers.
-- One machine: while it reboots, Nextcloud is away.
+- Nobody has to use two-factor login, since every client that syncs files then needs an app
+  password. To turn it on: `occ twofactorauth:enforce --on`.
+- Nextcloud 35 runs too, but calls Ubuntu 24.04's PHP 8.3 deprecated, and `./verify` fails.
+- `./verify` accepts two complaints of Nextcloud's setup checks: that two-factor login is not
+  enforced, and how many warnings and errors last week's log has. A mistyped password is one.
+- While the machine reboots, Nextcloud is away, for 20 seconds.
 
-`./verify` accepts two hints of Nextcloud's own setup checks: that one, and
-the number of warnings and errors in last week's log. A mistyped password is one of
-those, and so is every try of a client whose user is disabled.
-
-By hand: `ssh -F ssh_config cloud`, then for example `occ status`. The end, with all
-files and backups: `terraform destroy`. Until then it costs about @COST@ a day.
+By hand: `ssh -F ssh_config cloud`, then for example `occ status`. The end, with all files
+and backups: `terraform destroy`. Until then it costs about $0.70 a day, and $5 a month for
+Spaces if your account has none yet.

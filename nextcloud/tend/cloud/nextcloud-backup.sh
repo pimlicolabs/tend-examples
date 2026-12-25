@@ -27,4 +27,4 @@ if [ -n "$(trap -p EXIT)" ]; then
   occ maintenance:mode --off
 fi
 
-restic forget --quiet --tag nextcloud --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+restic forget --quiet --tag nextcloud --keep-within 7d --keep-weekly 4 --keep-monthly 6 --prune

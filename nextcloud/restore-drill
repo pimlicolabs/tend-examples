@@ -28,7 +28,8 @@ echo "== is it the same Nextcloud?"
 domain=$(jq -r .machines.drill.domain nextcloud.json)
 proof=$(curl -sSf -m 20 -K <(printf 'user = "verify:%s"' "$(cat secrets/users/verify)") \
   "https://$domain/remote.php/dav/files/verify/proof.txt") || {
-  echo "FAIL  proof.txt is not there. ./verify uploads it: was that before the last backup?"
+  echo "FAIL  proof.txt is not in the backup. ./verify uploads it. Then make a new backup:"
+  echo "      ssh -F ssh_config cloud systemctl start nextcloud-backup"
   exit 1
 }
 echo "ok    proof.txt says: $proof"

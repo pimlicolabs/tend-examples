@@ -94,11 +94,11 @@ host_firewall() { # the ports that ufw lets in
   [ "$got" = "22/tcp 443/tcp 80/tcp" ] || { echo "$got"; return 1; }
 }
 
-# The first run after the installation starts at once, but sleeps for up to 3 minutes
-# before it asks for updates, as once a day later.
-on_host '[ -n "$(occ config:app:get core lastcron)" ] || {
-  echo "waiting for the first run of the background jobs, up to 5 minutes"
-  for i in $(seq 60); do sleep 5; [ -z "$(occ config:app:get core lastcron)" ] || break; done; }'
+# The background jobs run every 5 minutes. The first time, and once a day, that takes up
+# to 3 minutes, since Nextcloud sleeps before it asks for updates.
+on_host 'recent() { last=$(occ config:app:get core lastcron); [ $(($(date +%s) - ${last:-0})) -lt 600 ]; }
+  recent || echo "waiting for the background jobs, up to 5 minutes"
+  for i in $(seq 60); do ! recent || break; sleep 5; done'
 
 check "https://$domain/ has Nextcloud $version, and is not in maintenance" status
 check "http goes to https" redirects
