@@ -1,4 +1,5 @@
-# The node list, the cluster's token, and every file that is made from them.
+# The node list, the cluster's token, and every file that is made from them. Those
+# go one directory up, where fleet.hcl and ssh use them.
 
 variable "nodes" {
   type = map(object({
@@ -28,7 +29,7 @@ resource "random_password" "token" {
 }
 
 resource "local_sensitive_file" "token" {
-  filename             = "${path.module}/secrets/token"
+  filename             = "${path.module}/../secrets/token"
   content              = random_password.token.result
   file_permission      = "0600"
   directory_permission = "0700"
@@ -48,7 +49,7 @@ locals {
 
 # What fleet.hcl reads.
 resource "local_file" "cluster" {
-  filename        = "${path.module}/cluster.json"
+  filename        = "${path.module}/../cluster.json"
   file_permission = "0444" # generated
   content = jsonencode({
     nodes = {
@@ -62,7 +63,7 @@ resource "local_file" "cluster" {
 }
 
 resource "local_file" "ssh_config" {
-  filename        = "${path.module}/ssh_config"
+  filename        = "${path.module}/../ssh_config"
   file_permission = "0444" # generated
   content = templatefile("${path.module}/templates/ssh_config.tftpl", {
     nodes    = local.nodes

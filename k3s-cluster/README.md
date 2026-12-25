@@ -1,35 +1,36 @@
 # k3s cluster
 
 A Kubernetes cluster at DigitalOcean: three [k3s](https://k3s.io) servers with embedded
-etcd and two agents, in a network of their own. Terraform makes the machines and the
-cluster's token. tend configures the hosts: the k3s binary, its settings and its
-service. It deploys nothing to Kubernetes, but for one small web server that shows that
-the cluster works.
+etcd and two agents, in a network of their own. It deploys nothing to Kubernetes, but
+for one small web server that shows that the cluster works.
+
+- `terraform/`: Terraform's. The machines, their network, the cluster's token, and
+  `nodes.auto.tfvars`, the list of nodes. It writes `cluster.json` and `ssh_config`.
+- `fleet.hcl`: tend's. Reads `cluster.json`, says what runs where and which k3s release.
+- `tend/`: tend's. The configs: `node/` for all hosts, `server/` and `agent/` for a role.
+- `verify`: neither's. A script that checks the result, from inside and outside.
 
 ## First time
 
-1. Get tend as the README one level up says, and set `DIGITALOCEAN_TOKEN`. You also need
-   `jq`.
-2. In `nodes.auto.tfvars`, set `ssh_key` to an ssh key that your DigitalOcean account
-   has, and its private half on your machine.
-3. `chmod 700 . && terraform init`. The Terraform state and `secrets/` will hold the
-   token, and whoever has that can add a server to the cluster.
+1. Get tend as the README one level up says, and `jq`. Set `DIGITALOCEAN_TOKEN`.
+2. In `terraform/nodes.auto.tfvars`, set `ssh_key` to an ssh key that your DigitalOcean
+   account has, and its private half on your machine.
+3. `chmod 700 . && terraform -chdir=terraform init`. The Terraform state and `secrets/`
+   will hold the token, and whoever has that can add a server to the cluster.
 
 ## Run it
 
-`nodes.auto.tfvars` lists the machines. Terraform writes what tend needs of them to
-`cluster.json`. `fleet.hcl` reads that, and says what runs where and which k3s release.
 The first time and after every edit:
 
 ```sh
-terraform apply                         # droplets, network, token, cluster.json
+terraform -chdir=terraform apply        # droplets, network, token, cluster.json
 tend apply -f fleet.hcl --parallel 1    # k3s, one node after the other
 ./verify                                # is it well, and closed from outside?
 ```
 
 The first time takes about two minutes in Terraform, two in tend and a few seconds in
 `verify`. The five droplets cost about $3.20 a day. The end:
-`terraform destroy && rm -rf terraform.tfstate* known_hosts secrets`
+`terraform -chdir=terraform destroy && rm -rf terraform/terraform.tfstate* known_hosts secrets`
 
 **Keep `--parallel 1`.** A changed release or setting restarts k3s. With it, tend waits
 until a node is Ready before it goes on to the next, servers first, and stops when one
@@ -54,20 +55,19 @@ Each ends with the three commands above. Terraform also says that `cluster.json`
 - **Upgrade k3s**: set `k3s_version` and `k3s_sha256` in `fleet.hcl`, one minor version
   at a time. Containers keep running while k3s restarts. For five nodes it took under
   two minutes, and the web server missed no request.
-- **Change a setting**: `config.yaml` is in `tend/server/server.hcl` and
-  `tend/agent/agent.hcl`.
-- **Add a node**: add its line to `nodes.auto.tfvars`. Add servers two at a time, since
-  etcd wants an odd number.
+- **Change a setting**: `config.yaml` is in `server.hcl` and `agent.hcl`, under `tend/`.
+- **Add a node**: add its line to `terraform/nodes.auto.tfvars`. Add servers two at a
+  time, since etcd wants an odd number.
 
-**Remove or replace a node**: here tend ends. It configures hosts. It moves no workloads,
-and the cluster keeps a node that is gone, and its etcd member, until you delete it. Do
-this for one node at a time, and run `kubectl` on a server that stays. For `server-1`:
+**Remove or replace a node**: tend moves no workloads, and the cluster keeps a node that
+is gone, and its etcd member, until you delete it. Do this for one node at a time, and
+run `kubectl` on a server that stays. For `server-1`:
 
-1. If the node has `first = true` in `nodes.auto.tfvars`, give that to another server.
-   The edit is enough for now.
+1. If the node has `first = true` in `nodes.auto.tfvars`, give that to another server. The
+   edit is enough for now.
 2. `ssh -F ssh_config server-2 kubectl drain server-1 --ignore-daemonsets --delete-emptydir-data`
-3. To replace it, `terraform apply -replace='digitalocean_droplet.node["server-1"]'`.
-   To remove it, delete its line, then `terraform apply`.
+3. To replace it, `terraform -chdir=terraform apply -replace='digitalocean_droplet.node["server-1"]'`.
+   To remove it, delete its line, then `terraform -chdir=terraform apply`.
 4. `ssh -F ssh_config server-2 kubectl delete node server-1`. For a server, this also
    takes it out of etcd.
 5. `tend apply -f fleet.hcl --parallel 1`, then `./verify`.

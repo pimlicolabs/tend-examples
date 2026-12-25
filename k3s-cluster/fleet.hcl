@@ -1,5 +1,6 @@
 # What runs where in the cluster. The machines, their addresses and their roles are
-# in cluster.json, which Terraform writes from nodes.auto.tfvars.
+# in cluster.json, which Terraform writes from
+# terraform/nodes.auto.tfvars.
 
 locals {
   nodes = jsondecode(file("cluster.json")).nodes

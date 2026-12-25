@@ -1,5 +1,5 @@
 # Made by Terraform and ssh. The state and secrets/ hold the cluster's token.
-/.terraform/
+/terraform/.terraform/
 *.tfstate*
 /cluster.json
 /ssh_config

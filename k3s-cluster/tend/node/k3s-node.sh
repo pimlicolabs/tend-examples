@@ -21,7 +21,7 @@ may-start() {
   # it does after this server's droplet was replaced.
   for ip in $OTHERS; do
     if server_answers "$ip"; then
-      echo 'The other servers run a cluster already: in nodes.auto.tfvars, give "first" to one of them.' >&2
+      echo 'The other servers run a cluster already: in terraform/nodes.auto.tfvars, give "first" to one of them.' >&2
       exit 1
     fi
   done

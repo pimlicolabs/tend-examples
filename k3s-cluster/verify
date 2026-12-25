@@ -3,7 +3,7 @@
 # exits 1 if one failed.
 cd "$(dirname "$0")" || exit 1
 
-nodes=$(terraform output -json nodes | jq -r 'to_entries[] | "\(.key) \(.value.ip) \(.value.private_ip) \(.value.role)"') || exit 1
+nodes=$(terraform -chdir=terraform output -json nodes | jq -r 'to_entries[] | "\(.key) \(.value.ip) \(.value.private_ip) \(.value.role)"') || exit 1
 names=$(cut -d' ' -f1 <<<"$nodes")
 servers=$(awk '$4 == "server" { print $1 }' <<<"$nodes")
 
