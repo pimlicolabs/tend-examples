@@ -4,7 +4,7 @@
 cd "$(dirname "$0")" || exit 1
 
 start=$(date +%s)
-nodes=$(terraform output -json nodes) || exit 1
+nodes=$(terraform -chdir=terraform output -json nodes) || exit 1
 group() { jq -r --arg group "$1" 'to_entries[] | select(.value.groups | index($group)) | .key' <<<"$nodes"; }
 peers=$(jq -r 'to_entries[] | "\(.key)=\(.value.mesh_ip)"' <<<"$nodes") # name=mesh address
 dbs=$(group db | paste -sd,)

@@ -1,5 +1,5 @@
 # What runs where in the mesh. The machines, their addresses and their keys are
-# in mesh.json, which Terraform writes from nodes.auto.tfvars.
+# in mesh.json, which Terraform writes from terraform/nodes.auto.tfvars.
 
 locals {
   mesh = jsondecode(file("mesh.json"))

@@ -58,9 +58,9 @@ locals {
   }
 }
 
-# What fleet.hcl reads.
+# What fleet.hcl reads. The files for tend and ssh go one level up, beside it.
 resource "local_file" "mesh" {
-  filename        = "${path.module}/mesh.json"
+  filename        = "${path.module}/../mesh.json"
   file_permission = "0444" # generated
   content = jsonencode({
     nodes = {
@@ -76,7 +76,7 @@ resource "local_file" "mesh" {
 }
 
 resource "local_file" "ssh_config" {
-  filename        = "${path.module}/ssh_config"
+  filename        = "${path.module}/../ssh_config"
   file_permission = "0444" # generated
   content = templatefile("${path.module}/templates/ssh_config.tftpl", {
     nodes    = local.nodes
@@ -86,7 +86,7 @@ resource "local_file" "ssh_config" {
 
 resource "local_sensitive_file" "node_key" {
   for_each             = var.nodes
-  filename             = "${path.module}/secrets/${each.key}.key"
+  filename             = "${path.module}/../secrets/${each.key}.key"
   content              = wireguard_asymmetric_key.peer[each.key].private_key
   file_permission      = "0600"
   directory_permission = "0700"
@@ -94,7 +94,7 @@ resource "local_sensitive_file" "node_key" {
 
 resource "local_sensitive_file" "client_conf" {
   for_each             = local.clients
-  filename             = "${path.module}/secrets/${each.key}.conf"
+  filename             = "${path.module}/../secrets/${each.key}.conf"
   file_permission      = "0600"
   directory_permission = "0700"
   content = templatefile("${path.module}/templates/client.conf.tftpl", {
@@ -111,7 +111,7 @@ resource "random_password" "grafana" {
 }
 
 resource "local_sensitive_file" "grafana_password" {
-  filename             = "${path.module}/secrets/grafana-admin"
+  filename             = "${path.module}/../secrets/grafana-admin"
   content              = random_password.grafana.result
   file_permission      = "0600"
   directory_permission = "0700"

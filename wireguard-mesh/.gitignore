@@ -1,5 +1,5 @@
 # Made by Terraform and ssh. The state and secrets/ hold private keys.
-/.terraform/
+/terraform/.terraform/
 *.tfstate*
 /mesh.json
 /ssh_config
