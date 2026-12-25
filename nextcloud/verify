@@ -1,0 +1,116 @@
+#!/bin/bash
+# Checks this Nextcloud from here, as a browser and a client see it, and on the machine
+# itself. Prints a line per check and exits 1 if one failed.
+#   ./verify          the machine "cloud"
+#   ./verify drill    the one that ./restore-drill made: without the checks on backups
+cd "$(dirname "$0")" || exit 1
+
+machine=${1:-cloud}
+domain=$(jq -re --arg m "$machine" '.machines[$m].domain' nextcloud.json) || exit 1
+address=$(sed -n "/^Host $machine\$/,/^\$/s/^ *HostName //p" ssh_config)
+version=$(sed -n 's/^ *version = "\(.*\)"$/\1/p' tend/cloud/nextcloud.hcl)
+user=$(jq -r '.users | keys[0]' nextcloud.json) # who uploads the test file
+dav="https://$domain/remote.php/dav/files/$user"
+
+# The checks run side by side, and their lines are printed in order at the end.
+results=$(mktemp -d) || exit 1
+trap 'rm -rf "$results"' EXIT
+checks=100
+check() { # check <text> <command...>
+  local text=$1; shift
+  checks=$((checks + 1))
+  {
+    if output=$("$@" 2>&1); then echo "ok    $text"
+    else echo "FAIL  $text${output:+: ${output:0:600}}"; fi
+  } >"$results/$checks" &
+}
+on_host() { ssh -F ssh_config "$machine" "$@"; }
+curl_() { curl -sS -m 20 "$@"; }
+as_user() { curl_ -f -K <(printf 'user = "%s:%s"' "$user" "$(cat "secrets/users/$user")") "$@"; }
+
+status() {
+  local got; got=$(curl_ -f "https://$domain/status.php") || return
+  jq -e --arg v "$version" '.installed and (.maintenance | not) and (.needsDbUpgrade | not) and .versionstring == $v' <<<"$got" || { echo "$got"; return 1; }
+}
+redirects() { [ "$(curl_ -o /dev/null -w '%{http_code} %{redirect_url}' "http://$domain/x")" = "301 https://$domain/x" ]; }
+certificate() { # curl has checked the name and who signed it
+  curl_ -fo /dev/null "https://$domain/status.php" &&
+    openssl s_client -connect "$address:443" -servername "$domain" </dev/null 2>/dev/null | openssl x509 -noout -checkend $((14 * 86400))
+}
+headers() {
+  local got header; got=$(curl_ -fI "https://$domain/index.php/login" | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+  for header in 'strict-transport-security: max-age=15552000' 'x-content-type-options: nosniff' 'x-frame-options: sameorigin' \
+    'x-robots-tag: noindex, nofollow' 'x-permitted-cross-domain-policies: none' 'referrer-policy: no-referrer'; do
+    grep -qxF "$header" <<<"$got" || { echo "missing: $header"; return 1; }
+  done
+  ! grep '^x-powered-by' <<<"$got"
+}
+hidden() { # what must never be served
+  local path code
+  for path in config/config.php data/.ncdata .htaccess occ lib/versioncheck.php; do
+    code=$(curl_ -o /dev/null -w '%{http_code}' "https://$domain/$path")
+    [ "$code" = 404 ] || { echo "/$path gives $code"; return 1; }
+  done
+}
+
+# ./restore-drill looks for proof.txt in the backup, so that file stays.
+upload() {
+  local text; text="uploaded by verify at $(date -u +%FT%TZ)"
+  as_user -T - "$dav/verify.txt" <<<"$text" && [ "$(as_user "$dav/verify.txt")" = "$text" ] || return
+  as_user -X DELETE "$dav/verify.txt" || return
+  as_user -o /dev/null "$dav/proof.txt" 2>/dev/null || as_user -T - "$dav/proof.txt" <<<"$text"
+}
+
+# It exits 1 for a hint too. The hint on two-factor authentication is accepted: see the
+# README. Two checks look at the address of the browser, which occ does not have.
+setup_checks() {
+  local got; got=$(on_host occ setupchecks --output json) || true
+  jq -re '[.[] | to_entries[] | select(.value.severity != "success") | select(.key | endswith("TwoFactorConfiguration") | not)
+    | select(.value.description != "Your remote address could not be determined.")
+    | "\(.key | split("\\") | last): \(.value.description)"] | if . == [] then empty else .[] end' <<<"$got" && return 1
+  jq -e 'length > 0' <<<"$got" >/dev/null
+}
+jobs() {
+  local last; last=$(on_host occ config:app:get core lastcron)
+  [ $(($(date +%s) - ${last:-0})) -lt 600 ] || { echo "the last time: $([ -n "$last" ] && date -d "@$last" || echo never)"; return 1; }
+}
+restic_() { on_host "set -a; . /etc/nextcloud-restic.env; RESTIC_CACHE_DIR=/var/cache/restic restic $*"; }
+backup() {
+  local last; last=$(restic_ snapshots --no-lock --latest 1 --json | jq -re '.[-1].time') || return
+  [ $(($(date +%s) - $(date -d "$last" +%s))) -lt $((26 * 3600)) ] || { echo "the last is of $last"; return 1; }
+}
+
+port() { timeout 3 bash -c "</dev/tcp/$address/$1" 2>/dev/null; }
+closed() { # what listens on the machine, and what usually does, must not answer here
+  local ports open
+  ports=$(on_host "ss -ltnH | awk '{ print \$4 }' | grep -o '[0-9]*\$'") || return
+  open=$(for p in $ports 21 25 53 111 1080 3000 3306 5432 6379 8080 8443 9000 9090 11211; do echo "$p"; done |
+    sort -nu | grep -vxE '22|80|443' | while read -r p; do { port "$p" && echo "$p"; } & done; wait)
+  [ -z "$open" ] || { echo "open:" $open; return 1; }
+}
+host_firewall() { # the ports that ufw lets in
+  local got; got=$(on_host ufw status | awk '$2 == "ALLOW" { print $1 }' | sort -u | paste -sd ' ')
+  [ "$got" = "22/tcp 443/tcp 80/tcp" ] || { echo "$got"; return 1; }
+}
+
+check "https://$domain/ has Nextcloud $version, and is not in maintenance" status
+check "http goes to https" redirects
+check "the certificate is valid for 14 more days" certificate
+check "the security headers are there" headers
+check "config, data and code are not served" hidden
+check "$user uploads a file over WebDAV and reads it back" upload
+check "Nextcloud's own setup checks have no complaint" setup_checks
+check "the background jobs ran in the last 10 minutes" jobs
+check "nothing but 22, 80 and 443 answers" closed
+for p in 22 80 443; do check "port $p answers" port "$p"; done
+check "the machine's own firewall says the same" host_firewall
+if [ "$machine" = cloud ]; then
+  check "the last backup is less than 26 hours old" backup
+  check "restic finds no error in the backups" restic_ check --quiet --retry-lock 2m
+fi
+
+wait
+cat "$results"/*
+failed=$(cat "$results"/* | grep -c '^FAIL  ')
+echo "$((checks - 100 - failed)) ok, $failed failed"
+[ "$failed" = 0 ]

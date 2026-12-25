@@ -1,0 +1,36 @@
+#!/bin/bash
+# Proves that the backups are worth something: makes a second machine, "drill", lets
+# tend set it up from the latest backup, and asks it for a file that a user uploaded
+# to the real one. Then it deletes the machine. The real one is not touched, and the
+# drill's key for the bucket can only read.
+#   ./restore-drill          all of it
+#   ./restore-drill --keep   leave the machine there, to look around. The next
+#                            "terraform apply" deletes it.
+cd "$(dirname "$0")" || exit 1
+set -euo pipefail
+
+tend_() { tend "$@" --provider postgres=../bin/postgres; }
+end() {
+  echo "== deleting the machine"
+  terraform apply -auto-approve -input=false >/dev/null
+}
+
+echo "== a new machine"
+[ "${1:-}" = --keep ] || trap end EXIT
+terraform apply -auto-approve -input=false -var drill=true >/dev/null
+
+echo "== Nextcloud from the latest backup"
+start=$SECONDS
+tend_ apply -y -f fleet.hcl --on drill | tail -n 3
+echo "tend took $((SECONDS - start)) s"
+
+echo "== is it the same Nextcloud?"
+user=$(jq -r '.users | keys[0]' nextcloud.json)
+domain=$(jq -r .machines.drill.domain nextcloud.json)
+proof=$(curl -sSf -m 20 -K <(printf 'user = "%s:%s"' "$user" "$(cat "secrets/users/$user")") \
+  "https://$domain/remote.php/dav/files/$user/proof.txt") || {
+  echo "FAIL  $user's proof.txt is not there. ./verify uploads it: was that before the last backup?"
+  exit 1
+}
+echo "ok    $user's proof.txt says: $proof"
+./verify drill

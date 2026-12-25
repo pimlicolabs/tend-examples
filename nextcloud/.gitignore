@@ -1,0 +1,7 @@
+# Made by Terraform and ssh. The state and secrets/ hold passwords and keys.
+/.terraform/
+*.tfstate*
+/nextcloud.json
+/ssh_config
+/secrets/
+/known_hosts*

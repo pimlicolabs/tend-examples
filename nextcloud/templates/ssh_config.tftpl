@@ -1,0 +1,16 @@
+# Made by Terraform. By hand, in this directory: ssh -F ssh_config cloud
+%{ for name, machine in machines ~}
+Host ${name}
+  HostName ${machine.ip}
+  # A new droplet can get an old address. Its ID is new, so its host key is too.
+  HostKeyAlias droplet-${machine.id}
+
+%{ endfor ~}
+Host *
+  User root
+  IdentityFile ~/.ssh/${ssh_key}
+  IdentitiesOnly yes
+  # Beside this file: tend runs ssh in the directory of fleet.hcl.
+  UserKnownHostsFile known_hosts
+  StrictHostKeyChecking accept-new
+  ConnectTimeout 10

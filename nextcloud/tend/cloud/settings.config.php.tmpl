@@ -1,0 +1,30 @@
+<?php
+// Made by tend. Nextcloud reads this after config.php, so what is here wins.
+// All settings: https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/config_sample_php_parameters.html
+$CONFIG = [
+    'trusted_domains' => ['${domain}'],
+    'overwrite.cli.url' => 'https://${domain}',
+    'datadirectory' => '${data}',
+
+    // Redis for what several PHP processes share, APCu for the rest.
+    'memcache.local' => '\OC\Memcache\APCu',
+    'memcache.distributed' => '\OC\Memcache\Redis',
+    'memcache.locking' => '\OC\Memcache\Redis',
+    'redis' => ['host' => '/run/redis/redis.sock', 'port' => 0],
+
+    // The code and the apps come from tend, so nothing is installed in the browser.
+    'apps_paths' => [
+        ['path' => '${root}/apps', 'url' => '/apps', 'writable' => false],
+        ['path' => '${root}/custom_apps', 'url' => '/custom_apps', 'writable' => false],
+    ],
+    'appstoreenabled' => false,
+    'upgrade.disable-web' => true,
+
+    'default_phone_region' => 'DE',
+    'maintenance_window_start' => 1, // heavy daily jobs run from 1 to 5, UTC
+    'loglevel' => 2, // warnings
+    'serverid' => 1,
+
+    // No mail. For mail, take this line out and put in the ones of "Email" in the manual.
+    'mail_smtpmode' => 'null',
+];
