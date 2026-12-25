@@ -9,7 +9,7 @@ machine=${1:-cloud}
 domain=$(jq -re --arg m "$machine" '.machines[$m].domain' nextcloud.json) || exit 1
 address=$(sed -n "/^Host $machine\$/,/^\$/s/^ *HostName //p" ssh_config)
 version=$(sed -n 's/^ *version = "\(.*\)"$/\1/p' tend/cloud/nextcloud.hcl)
-user=$(jq -r '.users | keys[0]' nextcloud.json) # who uploads the test file
+user=verify # an account for nothing else
 dav="https://$domain/remote.php/dav/files/$user"
 
 # The checks run side by side, and their lines are printed in order at the end.
@@ -61,12 +61,12 @@ upload() {
   as_user -o /dev/null "$dav/proof.txt" 2>/dev/null || as_user -T - "$dav/proof.txt" <<<"$text"
 }
 
-# It exits 1 for a hint too. Two hints are accepted: see the README. Two more checks look
-# at the address of the browser, which occ does not have.
+# It exits 1 for a hint too. What is accepted: the two that the README names, and two
+# that look at the address of the browser, which occ does not have.
 setup_checks() {
   local got; got=$(on_host occ setupchecks --output json) || true
   jq -re '[.[] | to_entries[] | select(.value.severity != "success") | select(.key | endswith("TwoFactorConfiguration") | not)
-    | select((.key | endswith("LogErrors")) and .value.severity == "info" | not)
+    | select(.key | endswith("LogErrors") | not)
     | select(.value.description != "Your remote address could not be determined.")
     | "\(.key | split("\\") | last): \(.value.description)"] | if . == [] then empty else .[] end' <<<"$got" && return 1
   jq -e 'length > 0' <<<"$got" >/dev/null
@@ -105,7 +105,7 @@ check "http goes to https" redirects
 check "the certificate is valid for 14 more days" certificate
 check "the security headers are there" headers
 check "config, data and code are not served" hidden
-check "$user uploads a file over WebDAV and reads it back" upload
+check "a user uploads a file over WebDAV and reads it back" upload
 check "Nextcloud's own setup checks have no complaint" setup_checks
 check "the background jobs ran in the last 10 minutes" jobs
 check "nothing but 22, 80 and 443 answers" closed

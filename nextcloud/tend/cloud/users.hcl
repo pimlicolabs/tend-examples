@@ -4,7 +4,10 @@
 variable "users" { type = map(object({ name = string, groups = set(string) })) }
 
 exec "user" {
-  for_each   = merge(var.users, { admin = { name = "Administrator", groups = toset(["admin"]) } })
+  for_each = merge(var.users, {
+    admin  = { name = "Administrator", groups = toset(["admin"]) }
+    verify = { name = "For ./verify", groups = toset([]) }
+  })
   unless     = "occ user:info ${each.key} --output json | jq -e '.enabled and (.groups | sort) == ($ENV.WANTED | fromjson)'"
   command    = file("user.sh")
   undo       = "occ user:disable ${each.key}" # deleting an account deletes its files too

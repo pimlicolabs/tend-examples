@@ -19,7 +19,7 @@ locals {
   # Written as "occ config:list" shows them. One that leaves this list keeps its value.
   app_settings = {
     core    = { backgroundjobs_mode = "cron", shareapi_enforce_links_password = true }
-    files   = { default_quota = "5 GB" }
+    files   = { default_quota = "10 GB" }
     theming = { name = "Example Cloud" }
   }
 

@@ -37,9 +37,10 @@ what would happen. `terraform apply` is only needed after `cloud.auto.tfvars`.
 - **An upgrade** is a new version and its checksum. tend turns maintenance mode on,
   makes a backup, replaces the code and runs `occ upgrade`: @UPGRADE@. One major
   version at a time, and first look if there are releases of the apps for it.
-- **A user who leaves the list** is disabled: no login, but the files stay and what
-  they shared goes on working. Back in the list, the account works as before. To delete
-  the files too: `ssh -F ssh_config cloud occ user:delete <name>`.
+- **A user who leaves the list** is disabled: no login, and what they shared is hidden
+  from the others, but the files stay. Back in the list, all of it is there again, with
+  the old password and not the new one in `secrets/users/`. To delete the files:
+  `ssh -F ssh_config cloud occ user:delete <name>`.
 - **Passwords** are only the first ones. Users change theirs in the browser, and tend
   leaves them alone.
 - **Settings made in the browser** or with `occ` stay if this config does not name them,
@@ -67,9 +68,9 @@ read the backups.
 - Office documents, video calls with many people and full-text search need more servers.
 - One machine: while it reboots, Nextcloud is away.
 
-`./verify` accepts two hints of Nextcloud's own setup checks: that one, and warnings in
-the log, where a mistyped password is one, and which the first background jobs of a new
-installation write too. An error in the log makes it fail.
+`./verify` accepts two hints of Nextcloud's own setup checks: that one, and
+the number of warnings and errors in last week's log. A mistyped password is one of
+those, and so is every try of a client whose user is disabled.
 
 By hand: `ssh -F ssh_config cloud`, then for example `occ status`. The end, with all
 files and backups: `terraform destroy`. Until then it costs about @COST@ a day.

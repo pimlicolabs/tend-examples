@@ -5,8 +5,8 @@
 # Which apps are on and off. An app that is in neither list stays as it is. One that
 # does not come with Nextcloud needs its release in tend/cloud/apps.hcl too.
 apps = {
-  on  = ["admin_audit", "calendar", "contacts", "files_external"]
-  off = ["app_api", "firstrunwizard", "survey_client", "weather_status"]
+  on  = ["admin_audit", "calendar", "contacts", "weather_status"]
+  off = ["app_api", "firstrunwizard", "survey_client", "files_external"]
 }
 
 # Everybody here gets an account, with a first password in secrets/users/<name>. Who
@@ -14,7 +14,6 @@ apps = {
 users = {
   alice = { name = "Alice Example", groups = ["family", "admin"] }
   bob   = { name = "Bob Example", groups = ["family"] }
-  carol = { name = "Carol Example" }
 }
 
 # The name in the browser. Without one it is <address>.sslip.io, which leads to the

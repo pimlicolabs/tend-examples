@@ -16,8 +16,8 @@ variable "users" {
   }))
 
   validation {
-    condition     = alltrue([for name in keys(var.users) : can(regex("^[a-z][a-z0-9_-]*$", name)) && name != "admin"])
-    error_message = "A user's name has lower-case letters, digits, \"_\" and \"-\". The user \"admin\" is made anyway."
+    condition     = alltrue([for name in keys(var.users) : can(regex("^[a-z][a-z0-9_-]*$", name)) && !contains(["admin", "verify"], name)])
+    error_message = "A user's name has lower-case letters, digits, \"_\" and \"-\". The users \"admin\" and \"verify\" are made anyway."
   }
   validation {
     condition     = alltrue([for group in flatten([for user in var.users : tolist(user.groups)]) : can(regex("^[a-z][a-z0-9_-]*$", group))])
@@ -27,7 +27,7 @@ variable "users" {
 
 # Nextcloud's own password rules want one of each kind.
 resource "random_password" "user" {
-  for_each    = toset(concat(["admin"], keys(var.users)))
+  for_each    = toset(concat(["admin", "verify"], keys(var.users)))
   length      = 24
   special     = false
   min_lower   = 1
