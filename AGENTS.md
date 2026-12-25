@@ -19,6 +19,9 @@ you write another: it is the pattern.
   reachable that should not be. It prints one line per check, ends with
   "N ok, M failed", and fails if anything did.
 - `.gitignore` for the files that Terraform generates.
+- Where the example keeps backups: a `restore-drill` that restores the latest
+  one to a new machine, checks something that was written before, and removes
+  the machine. It has a Terraform state of its own.
 
 ## Rules
 

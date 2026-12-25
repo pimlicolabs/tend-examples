@@ -9,6 +9,7 @@ configures them, and a `verify` script checks the result from outside.
 | [wireguard-mesh](wireguard-mesh/) | Droplets in a WireGuard full mesh that a laptop can join, with a test page on every node, PostgreSQL on one, and Prometheus and Grafana that watch them all |
 | [k3s-cluster](k3s-cluster/) | A Kubernetes cluster of three k3s servers with embedded etcd and two agents, upgraded node by node |
 | [postgres-replica](postgres-replica/) | PostgreSQL 17 with a streaming replica, backups to a Spaces bucket, and a drill that restores them to a new machine |
+| [nextcloud](nextcloud/) | Nextcloud on one server without Docker: nginx, PHP, PostgreSQL, Redis, a certificate, nightly backups to a bucket and a drill that restores them |
 
 ## Running one
 
@@ -23,6 +24,12 @@ tend apply -f fleet.hcl             # what runs on them (some examples add a fla
 
 `terraform destroy` in the example's directory ends it. The machines cost money
 until then.
+
+- `postgres-replica` and `nextcloud` keep their backups in a Spaces bucket. The
+  token has to be allowed to make Spaces keys, and Spaces is a subscription of
+  the account.
+- While `terraform apply` changes a machine, and after one that failed, the JSON
+  file and `ssh_config` that it writes are missing, and tend says so. Run it again.
 
 ## The tend they need
 
