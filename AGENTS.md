@@ -35,8 +35,12 @@ restore-drill   only where the example keeps backups
   be.
 - Where the example keeps backups: a `restore-drill` that restores the latest
   one to a new machine, checks something that was written before, and removes
-  the machine. Its Terraform has a state of its own, in a directory inside
-  `terraform/`.
+  the machine. Its Terraform has a state of its own, in `terraform/drill/`,
+  so a drill never touches the state of the real machines. What it generates
+  lies at the top with `drill` in its name and is gone when the drill is.
+  tend gets the drill's machine in one of two ways: a `hosts` block in
+  `fleet.hcl` that is empty while there is no drill (`nextcloud/`), or a
+  fleet file of the drill's own in `tend/` (`postgres-replica/`).
 
 ## Rules
 
