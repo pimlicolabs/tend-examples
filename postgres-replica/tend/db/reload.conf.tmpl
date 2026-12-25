@@ -1,0 +1,9 @@
+# Settings that PostgreSQL reads on a reload. A change here reloads it.
+archive_command = 'pgbackrest --stanza=main archive-push %p'
+restore_command = 'pgbackrest --stanza=main archive-get %f "%p"' # a replica that fell behind
+archive_timeout = '1min'      # a backup is at most this much behind
+max_slot_wal_keep_size = '4GB' # a lost replica's slot must not fill the disk
+%{ if primary_ip != "" ~}
+primary_conninfo = 'host=${primary_ip} user=replicator application_name=${slot}'
+primary_slot_name = '${slot}'
+%{ endif ~}

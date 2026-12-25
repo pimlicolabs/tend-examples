@@ -1,0 +1,10 @@
+#!/bin/bash
+# Drops the slot ${slot}. The primary notices that a replica is gone after up to 60
+# seconds (wal_sender_timeout). A slot that is still in use after that belongs to
+# a replica that runs: then this fails and leaves it alone.
+for _ in {1..45}; do
+  active=$(psql -Atc "select active from pg_replication_slots where slot_name = '${slot}'") || exit 1
+  [ "$active" = t ] || break
+  sleep 2
+done
+psql -v ON_ERROR_STOP=1 -qAtc "select pg_drop_replication_slot(slot_name) from pg_replication_slots where slot_name = '${slot}'"

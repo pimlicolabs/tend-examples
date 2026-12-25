@@ -1,0 +1,10 @@
+# Made by Terraform and ssh. The state and secrets/ hold passwords and keys.
+.terraform/
+*.tfstate*
+/postgres.json
+/ssh_config
+/secrets/
+/known_hosts*
+/drill/drill.json
+/drill/ssh_config
+/drill/known_hosts*

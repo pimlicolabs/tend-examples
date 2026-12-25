@@ -1,0 +1,93 @@
+#!/bin/bash
+# Checks the servers, the replication between them and the backups, and that
+# PostgreSQL answers inside the VPC only. Prints a line per check and exits 1 if
+# one failed. It writes to a table of its own, "verify", in the database app.
+cd "$(dirname "$0")" || exit 1
+
+pg=$(cat postgres.json) || exit 1
+primary=$(jq -r .primary <<<"$pg")
+primary_ip=$(jq -r --arg p "$primary" '.machines[$p].private_ip' <<<"$pg")
+replicas=$(jq -r '.primary as $p | .machines | keys[] | select(. != $p)' <<<"$pg")
+row="$(date +%s)-$RANDOM"
+
+# These parts run on the machines, with the password of the role app on stdin
+# before the script: other users can see a command's arguments.
+common=$(cat <<'COMMON'
+check() { # check <text> <command...>: up to 10 tries
+  local text=$1; shift
+  for _ in {1..10}; do "$@" >/dev/null 2>&1 && { echo "ok    $me: $text"; return; }; sleep 1; done
+  echo "FAIL  $me: $text"
+}
+is() { [ "$("${@:2}")" = "$1" ]; } # is <expected> <command...>
+sql() { runuser -u postgres -- psql -XAtc "$1"; }
+app() { PGCONNECT_TIMEOUT=5 psql -XAt "host=$1 user=app dbname=app" -c "$2"; } # over the VPC, as an application
+cd /
+check "no setting waits for a restart" is 0 sql "select count(*) from pg_settings where pending_restart"
+check "the backup timers are on" systemctl is-active pgbackrest-full.timer pgbackrest-diff.timer
+COMMON
+)
+
+on_primary=$(cat <<'PRIMARY'
+slots=$(printf '%s\n' "$@" | tr - _ | sort | paste -sd,)
+check "is a primary" is f sql "select pg_is_in_recovery()"
+check "has the slots of its replicas and no others (${slots:-none})" is "$slots" sql "select string_agg(slot_name, ',' order by slot_name) from pg_replication_slots"
+for replica in "$@"; do
+  check "$replica streams through its slot, less than 1 MB behind" is t sql "
+    select r.state = 'streaming' and s.active and pg_wal_lsn_diff(pg_current_wal_lsn(), r.replay_lsn) < 1024 * 1024
+    from pg_replication_slots s join pg_stat_replication r on r.pid = s.active_pid where s.slot_name = '${replica//-/_}'"
+done
+check "WAL reaches the bucket (pgbackrest check)" runuser -u postgres -- pgbackrest --stanza=main check
+recent() {
+  runuser -u postgres -- pgbackrest --stanza=main info --output=json |
+    python3 -c 'import json, sys, time; sys.exit(time.time() - json.load(sys.stdin)[0]["backup"][-1]["timestamp"]["stop"] > 26 * 3600)'
+}
+check "the last backup is less than 26 hours old" recent
+PRIMARY
+)
+
+on_replica=$(cat <<'REPLICA'
+check "is a replica" is t sql "select pg_is_in_recovery()"
+check "has the row that was just written on the primary" is "$row" app "$address" "select id from verify where id = '$row'"
+REPLICA
+)
+
+# run <machine> <script> <arguments...>
+run() {
+  local name=$1 script=$2 address; shift 2
+  address=$(jq -r --arg n "$name" '.machines[$n].private_ip' <<<"$pg")
+  { printf 'me=%q address=%q primary_ip=%q row=%q PGPASSWORD=%q\nexport PGPASSWORD\n' "$name" "$address" "$primary_ip" "$row" "$(cat secrets/app.password)"
+    printf '%s\n%s\necho "done  $me"\n' "$common" "$script"
+  } | ssh -F ssh_config "$name" bash -s -- "$@" 2>&1
+}
+
+write=$(cat <<'WRITE'
+write() {
+  app "$primary_ip" "create table if not exists verify (id text primary key, at timestamptz default now())" &&
+    app "$primary_ip" "insert into verify (id) values ('$row') on conflict do nothing"
+}
+check "takes a row over the VPC, from the role app" write
+WRITE
+)
+
+outside() { # No answer at all (124) is the cloud firewall.
+  while read -r name ip; do
+    timeout 5 bash -c "</dev/tcp/$ip/22" 2>/dev/null && echo "ok    outside: ssh on $name ($ip) answers" || echo "FAIL  outside: no ssh on $name ($ip)"
+    timeout 3 bash -c "</dev/tcp/$ip/5432" 2>/dev/null
+    [ $? = 124 ] && echo "ok    outside: 5432 on $name ($ip) is filtered" || echo "FAIL  outside: 5432 on $name ($ip) is open or refused, not filtered"
+  done < <(jq -r '.machines | to_entries[] | "\(.key) \(.value.ip)"' <<<"$pg")
+  echo "done  outside"
+}
+
+log=$(mktemp -d); trap 'rm -rf "$log"' EXIT
+# shellcheck disable=SC2086 # the replicas are words
+run "$primary" "$write"$'\n'"$on_primary" $replicas >"$log/$primary" &
+for name in $replicas; do run "$name" "$on_replica" >"$log/$name" & done
+outside >"$log/outside" &
+wait
+cat "$log"/*
+
+# Every machine and the outside must have got to their end.
+count() { cat "$log"/* | grep -c "^$1"; }
+want=$(($(wc -w <<<"$primary $replicas") + 1))
+echo "$(count ok) ok, $(count FAIL) failed, $(count done) of $want places ran"
+[ "$(count FAIL)" = 0 ] && [ "$(count done)" = "$want" ]
