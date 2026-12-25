@@ -10,7 +10,7 @@ differs=$(occ config:list --output json | jq -r --slurpfile wanted /etc/nextclou
   .apps as $has | $wanted[0]
   | [to_entries[] | .key as $app | .value | to_entries[] | { app: $app, key, value }]
   | sort_by(.key != "enabled")[]
-  | ($has[.app][.key] // if .key == "enabled" then "no" else null end) as $is
+  | (if .key == "enabled" then $has[.app].enabled // "no" else $has[.app][.key] end) as $is
   | select(if .key == "enabled" and .value == "yes" then $is == "no" else $is != .value end)
   | "\(.app)\t\(.key)\t\(.value)"')
 [ -n "$differs" ] || exit 0

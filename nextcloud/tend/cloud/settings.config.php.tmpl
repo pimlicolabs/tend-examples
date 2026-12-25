@@ -20,6 +20,10 @@ $CONFIG = [
     'appstoreenabled' => false,
     'upgrade.disable-web' => true,
 
+    // A new account starts empty. With Nextcloud's example files, its first login takes
+    // 20 seconds on this machine.
+    'skeletondirectory' => '',
+
     'default_phone_region' => 'DE',
     'maintenance_window_start' => 1, // heavy daily jobs run from 1 to 5, UTC
     'loglevel' => 2, // warnings

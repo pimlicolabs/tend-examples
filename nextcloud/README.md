@@ -7,8 +7,10 @@ that restores it. Terraform makes the droplet, the volume, the bucket for the ba
 all passwords; tend does everything on the machine.
 
 First [get tend with its postgres provider](../README.md#the-tend-they-need), and put a
-DigitalOcean token with full access into `DIGITALOCEAN_TOKEN`. In `cloud.auto.tfvars`, set
-`ssh_key` to the name of an ssh key of your account. Then:
+DigitalOcean token with full access into `DIGITALOCEAN_TOKEN`. The scripts here also need
+`jq`, `curl` and `openssl`. In `cloud.auto.tfvars`, set `ssh_key` to the name of an ssh key
+of your account, whose private half is `~/.ssh/<name>`, and put your users in the place of
+alice and bob. Then:
 
 ```sh
 terraform init && terraform apply   # the machine and the bucket: 2 minutes
@@ -25,12 +27,13 @@ droplet before the `tend apply`.
 ## Changing it
 
 After an edit, run the same commands; `tend plan` instead of `tend apply` only shows what
-would happen. Most changes take 20 seconds, and nobody notices: nginx and PHP reload, and
+would happen. An edit of `cloud.auto.tfvars` reaches tend through `terraform apply`: without
+it, the plan says "No changes". Most changes take 20 seconds, and nobody notices: nginx and PHP reload, and
 tend tests a new config of theirs before it takes the place of the old one.
 
 | What | Where |
 |---|---|
-| Users, their groups, which apps are on and off | `cloud.auto.tfvars`, needs `terraform apply` too |
+| Users, their groups, which apps are on and off | `cloud.auto.tfvars` |
 | Nextcloud's settings | `tend/cloud/settings.config.php.tmpl` |
 | Settings of apps, and the releases of calendar and contacts | `tend/cloud/apps.hcl` |
 | PHP and nginx | `tend/cloud/php.ini`, `php-fpm.conf`, `nginx.conf.tmpl` |
@@ -44,18 +47,19 @@ tend tests a new config of theirs before it takes the place of the old one.
   not the new one in `secrets/users/`. To delete the files too:
   `ssh -F ssh_config cloud occ user:delete <name>`.
 - **Passwords** in `secrets/users/` are the first ones. Users change theirs in the browser.
+  The account `verify` is there for `./verify`, which uploads a file as that user.
 - **Settings made in the browser** stay if this config does not name them. Apps can't be
   installed there, since the code belongs to root.
 
 ## Backups
 
-Every night at 00:30 UTC restic saves the files, the database and `config.php` to the
+Every night after 00:30 UTC restic saves the files, the database and `config.php` to the
 bucket, in maintenance mode for some seconds. It keeps all backups of 7 days, then 4 weekly
 and 6 monthly ones. One more, now: `ssh -F ssh_config cloud systemctl start nextcloud-backup`.
 
 `./restore-drill` proves that they are good, in 6 minutes: it makes a second machine from the
-latest backup, asks it for a file that `./verify` uploaded, and deletes the machine again. On
-the first day, make a backup after `./verify`, or that file is not in it.
+latest backup, asks it for the file that the first `./verify` uploaded, and deletes the machine
+again. On the first day, make a backup after `./verify`, or that file is not in it.
 
 If the real machine is lost: set `restore = true` in `fleet.hcl`, run the three commands,
 set it back, and run `tend apply` again, which turns the backups on. Keep a copy of

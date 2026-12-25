@@ -110,11 +110,11 @@ exec "install" {
   ]
 }
 
-# An upgrade, step 2, when the new code is there. If it fails, maintenance mode stays
-# on, and the next apply tries again.
+# An upgrade, step 2, when the new code is there, also for a backup of an older version.
+# If it fails, maintenance mode stays on, and the next apply tries again.
 exec "upgrade" {
   unless       = local.is_upgraded
-  command      = "occ upgrade --no-interaction && occ maintenance:mode --off && rm /var/lib/nextcloud-upgrading"
+  command      = "occ upgrade --no-interaction && occ maintenance:mode --off && rm -f /var/lib/nextcloud-upgrading"
   irreversible = true
   depends_on   = [exec.install, systemd_service.php]
 }

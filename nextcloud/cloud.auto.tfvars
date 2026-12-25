@@ -9,10 +9,11 @@ apps = {
   off = ["app_api", "firstrunwizard", "survey_client", "files_external"]
 }
 
-# Everybody here gets an account, with a first password in secrets/users/<name>. Who
+# Examples: put your own here. The group "admin" makes an administrator, and the user
+# "admin" is one anyway. Everybody here gets an account, with a first password in secrets/users/<name>. Who
 # leaves the list can no longer log in, and their files stay: see the README.
 users = {
-  alice = { name = "Alice Example", groups = ["family", "admin"] }
+  alice = { name = "Alice Example", groups = ["family"] }
   bob   = { name = "Bob Example", groups = ["family"] }
 }
 

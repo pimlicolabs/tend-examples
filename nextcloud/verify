@@ -102,7 +102,7 @@ on_host 'recent() { last=$(occ config:app:get core lastcron); [ $(($(date +%s) -
 
 check "https://$domain/ has Nextcloud $version, and is not in maintenance" status
 check "http goes to https" redirects
-check "the certificate is valid for 14 more days" certificate
+check "the certificate is valid for 14 more days or longer" certificate
 check "the security headers are there" headers
 check "config, data and code are not served" hidden
 check "a user uploads a file over WebDAV and reads it back" upload
