@@ -2,7 +2,8 @@
 
 Whole setups on real machines, configured with [tend](https://github.com/pimlicolabs/tendctl).
 Each directory is one example: Terraform makes the machines at DigitalOcean, tend
-configures them, and a `verify` script checks the result from outside.
+configures them, and a `verify` script checks the result from outside. In each,
+`terraform/` is Terraform's, and `fleet.hcl` with `tend/` is tend's.
 
 | Example | What it sets up |
 |---|---|
@@ -14,15 +15,16 @@ configures them, and a `verify` script checks the result from outside.
 ## Running one
 
 Every example needs a DigitalOcean token in `DIGITALOCEAN_TOKEN`, Terraform, and
-tend on your `PATH`. Its README has the commands; they are always these three:
+tend on your `PATH`. Its README has the commands; they are always these:
 
 ```sh
-terraform init && terraform apply   # the machines
+terraform -chdir=terraform init     # once
+terraform -chdir=terraform apply    # the machines
 tend apply -f fleet.hcl             # what runs on them (some examples add a flag)
 ./verify                            # does it work?
 ```
 
-`terraform destroy` in the example's directory ends it. The machines cost money
+`terraform -chdir=terraform destroy` ends it. The machines cost money
 until then.
 
 - `postgres-replica` and `nextcloud` keep their backups in a Spaces bucket. The

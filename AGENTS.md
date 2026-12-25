@@ -6,22 +6,37 @@ you write another: it is the pattern.
 
 ## What an example has
 
-- `README.md`, for a reader who knows neither the example nor this repository:
-  what it sets up, the commands, how long they take, and the things to know
-  (what a change looks like, what is not covered). About 60 lines.
-- `*.tf`: the machines, with the tag `tend-ex-<directory>` (the mesh keeps
+The top of an example shows what belongs to whom, and nothing else:
+
+```text
+README.md       what it sets up, the commands, the things to know
+fleet.hcl       tend: which hosts there are and what runs where, written by hand
+tend/           tend: one config directory per group
+terraform/      Terraform: the machines, the secrets, and the list of machines
+verify          checks the result from outside
+restore-drill   only where the example keeps backups
+```
+
+- `terraform/` holds every `.tf` file, its templates, the lock file and the
+  list (`*.auto.tfvars`). Terraform is run from the example's directory:
+  `terraform -chdir=terraform apply`. Its state stays in `terraform/`.
+- The machines carry the tag `tend-ex-<directory>` (the mesh keeps
   `tend-mesh`). Terraform also makes the secrets, and writes one JSON file
   with what tend needs of the machines.
-- `fleet.hcl`, written by hand: it reads that JSON file and says what runs
-  where.
-- `tend/<group>/`: one config directory per group.
-- `verify`: checks from outside that the setup works and that nothing is
-  reachable that should not be. It prints one line per check, ends with
-  "N ok, M failed", and fails if anything did.
-- `.gitignore` for the files that Terraform generates.
+- What Terraform generates for tend and ssh lies at the top of the example
+  and is ignored by git: that JSON file, `ssh_config`, `known_hosts` and
+  `secrets/`. `fleet.hcl` reads the JSON file and nothing else of Terraform.
+- `README.md` is for a reader who knows neither the example nor this
+  repository. It starts with what the example sets up and a few lines on
+  what is where, then the commands and how long they take, then the things
+  to know (what a change looks like, what is not covered). About 60 lines.
+- `verify` prints one line per check, ends with "N ok, M failed", and fails
+  if anything did. It also checks that nothing is reachable that should not
+  be.
 - Where the example keeps backups: a `restore-drill` that restores the latest
   one to a new machine, checks something that was written before, and removes
-  the machine. It has a Terraform state of its own.
+  the machine. Its Terraform has a state of its own, in a directory inside
+  `terraform/`.
 
 ## Rules
 
