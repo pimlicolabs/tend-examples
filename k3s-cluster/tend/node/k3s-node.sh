@@ -27,7 +27,12 @@ may-start() {
   done
 }
 
+# RELEASE is the one that fleet.hcl names. The file at k3s goes by its checksum alone.
 ready() {
+  if [ -n "$RELEASE" ] && [[ "$(k3s --version)" != "k3s version $RELEASE "* ]]; then
+    echo "k3s is not $RELEASE: k3s_sha256 in fleet.hcl is that of another release" >&2
+    exit 1
+  fi
   curl -sf -m 5 -o /dev/null http://127.0.0.1:10248/healthz && # the kubelet
     [ "$(k3s kubectl --kubeconfig $kubeconfig get node "$(hostname)" --request-timeout 5s \
       -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" = True ]

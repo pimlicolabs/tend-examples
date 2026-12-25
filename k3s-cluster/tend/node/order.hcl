@@ -25,6 +25,7 @@ exec "may_start" {
 exec "ready" {
   unless       = "k3s-node ready"
   command      = "k3s-node ready --wait"
+  env          = { RELEASE = var.k3s_version }
   triggered_by = systemd_service.k3s
   irreversible = true
   depends_on   = file.k3s_node
