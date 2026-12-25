@@ -18,7 +18,7 @@ locals {
 # it is new and holds nothing. (An exec, since no type of tend checks something.)
 exec "role" {
   unless       = local.is_primary ? "! test -e ${local.data}/standby.signal" : "test -e ${local.data}/standby.signal || ! test -e ${local.data}/postmaster.opts"
-  command      = "echo '${fleet.host.name} is to be a ${local.is_primary ? "primary, but it is a replica" : "replica, but it is a primary"}. See \"Another primary\" in the README.' >&2; exit 1"
+  command      = "echo '${fleet.host.name} is a ${local.is_primary ? "replica, and the list says primary" : "primary, and the list says replica"}. See \"Another primary\" in the README.' >&2; exit 1"
   irreversible = true
 }
 
@@ -32,14 +32,10 @@ file "pgpass" {
   depends_on = [apt_package.postgres, exec.role]
 }
 
-# An exec, since no type makes a cluster. A bucket with backups means that there
-# was a primary before: then a new, empty one is not what anybody wants.
+# An exec, since no type makes a cluster.
 exec "cluster" {
-  command      = <<-EOT
-    set -e
-    ${local.is_primary ? "if runuser -u postgres -- pgbackrest --stanza=main info --output=json | grep -q '\"db\":\\[{'; then echo 'The bucket holds the backups of an earlier primary: promote a replica, or restore. See the README.' >&2; exit 1; fi" : ""}
-    pg_createcluster --encoding UTF8 --locale C.UTF-8 17 main -- --data-checksums
-  EOT
+  command      = file("cluster.sh")
+  env          = { ROLE = local.is_primary ? "primary" : "replica" }
   creates      = "${local.etc}/postgresql.conf"
   irreversible = true
   depends_on   = [exec.role, file.pgbackrest, file.pgbackrest_key, file.createcluster]

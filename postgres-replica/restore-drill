@@ -1,7 +1,7 @@
 #!/bin/bash
 # Proves that the backups can be restored: writes a row on the primary, restores
 # the latest backup to a new machine, looks for the row there, and destroys the
-# machine. It takes about 4 minutes. Only the row touches the database machines.
+# machine. It takes about 3 minutes. Only the row touches the database machines.
 set -euo pipefail
 cd "$(dirname "$0")"
 

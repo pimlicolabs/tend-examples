@@ -4,8 +4,8 @@
 #
 # Another primary takes more than an edit: see "Another primary" in the README.
 
-machines = ["pg-1", "pg-2"]
-primary  = "pg-2"
+machines = ["pg-1", "pg-2", "pg-3"]
+primary  = "pg-1"
 
 # An ssh key of your DigitalOcean account. Its private half is ~/.ssh/<name>.
 ssh_key = "tend-sandbox"

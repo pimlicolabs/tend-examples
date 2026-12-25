@@ -2,26 +2,74 @@
 
 Two DigitalOcean droplets with PostgreSQL 17: a primary, and a replica that streams
 from it through a replication slot. pgBackRest sends WAL and backups to a private
-Spaces bucket, and one command restores them to a new machine to prove that they
-work. PostgreSQL answers inside the VPC only.
+Spaces bucket, and `./restore-drill` proves that they can be restored. PostgreSQL
+answers inside the VPC only.
 
-`machines.auto.tfvars` lists the machines and says which one is the primary.
-Terraform makes them, the bucket, its keys and the passwords, and writes what tend
-needs to `postgres.json` and `secrets/`. `fleet.hcl` reads that. After any edit:
+`machines.auto.tfvars` lists the machines and names the primary. Terraform makes the
+droplets, the bucket and the passwords, and writes what tend needs of them to
+`postgres.json` and `secrets/`. `fleet.hcl` reads that and says what runs where. After
+any edit:
 
 ```sh
-terraform apply                     # droplets, VPC, firewall, bucket, passwords
-tend apply -f fleet.hcl --provider postgres=../bin/postgres   # PostgreSQL
-./verify                            # replication, backups, and nothing open
+terraform apply                                               # machines, bucket, passwords
+tend apply -f fleet.hcl --provider postgres=../bin/postgres   # PostgreSQL and backups
+./verify                                                      # does it all work?
 ```
 
-From nothing that takes TF_TIME, TEND_TIME and 10 seconds. It costs about $0.40 a day
-for the droplets, and $5 a month for Spaces if your account does not have it yet.
+From nothing, that takes about 2 minutes, 2 minutes and 10 seconds. The droplets cost
+about $0.40 a day, and Spaces has a monthly price ($5) once the account has a bucket.
 
-- First time: set `ssh_key` in `machines.auto.tfvars`, `terraform init`, with a
-  DigitalOcean token in `DIGITALOCEAN_TOKEN`, and tend with its postgres provider as
-  the README one level up says. You need `jq` too.
-- One `tend apply` is enough, although a replica starts as a copy of the primary:
-  it waits up to 5 minutes for the primary. So apply both, or the primary first.
-- An application connects from the VPC: database and role `app`, port 5432, the
-  password in `secrets/app.password`.
+- First time: put a DigitalOcean token in `DIGITALOCEAN_TOKEN` and the name of your
+  ssh key there in `machines.auto.tfvars`, and run `terraform init`. You need `jq`, and
+  tend with its postgres provider, as the README one level up says.
+- One `tend apply` does both machines, although a replica starts as a copy of the
+  primary. tend has no order between hosts: the replica waits up to 5 minutes.
+- An application in the VPC uses the database and role `app` on port 5432. The password
+  is in `secrets/app.password`. By hand: `ssh -F ssh_config pg-1`.
+- The end: `terraform destroy && rm -rf terraform.tfstate* known_hosts secrets`. It
+  deletes the backups too. The state and `secrets/` hold passwords: keep them private.
+
+## Changes
+
+- **Another replica:** add a name to `machines`. Without it again, its slot goes too: the
+  apply waits up to a minute until the primary has noticed that the replica is gone.
+- **A lost replica:** `terraform apply` and `tend apply` make it again.
+- **A setting:** in `tend/db/reload.conf.tmpl` when a reload is enough, otherwise in
+  `restart.conf.tmpl`, which restarts all servers at about the same time. PostgreSQL's
+  docs say which it is, and `verify` fails while a setting waits for a restart.
+- **A lower `max_connections`** (or another limit that a replica needs as high as its
+  primary has it): first `tend apply ... --on primary`, then the same without `--on`. All
+  at once, the replica does not start again.
+- **A new password:** `terraform apply -replace='random_password.role["replicator"]'`, or
+  `["app"]`, then `tend apply`. Replication goes on without a restart.
+
+## Another primary
+
+tend does not promote a server. When the list names another primary than there is,
+`tend apply` stops with an error on both and leaves them as they are. To switch from `pg-1` to `pg-2`,
+while `verify` is all ok:
+
+```sh
+ssh -F ssh_config pg-1 systemctl stop postgresql@17-main   # writes stop; pg-2 gets the last ones
+ssh -F ssh_config pg-2 pg_ctlcluster 17 main promote       # writes go on, to pg-2
+ssh -F ssh_config pg-1 "runuser -u postgres -- touch /var/lib/postgresql/17/main/standby.signal && systemctl start postgresql@17-main"
+```
+
+Then set `primary = "pg-2"` and run the three commands from the top: `pg-1` follows
+`pg-2`, and so do other replicas. Writes stopped for 2 seconds in a test. Applications
+find the primary by themselves with all addresses and `target_session_attrs=read-write`.
+
+If the primary is lost, only promote: the replica that has the most
+(`select pg_last_wal_receive_lsn()`). Name it in the list, then run the three commands.
+The last writes may be missing, since replication is asynchronous. Never start the old
+primary again as it was: replace its droplet.
+
+## Backups
+
+WAL goes to the bucket within a minute, a full backup on Sundays and a differential one
+on the other days, at 02:00 UTC, from whichever machine is the primary. Two full ones
+are kept. `./restore-drill` writes a row, restores the latest backup and all WAL to a new
+droplet, looks for the row there and destroys the droplet, in about 3 minutes.
+
+Not covered: automatic failover, connection pooling, monitoring, and restoring over the
+primary (`tend/restore/` shows the commands). Nobody is told when a backup fails.
