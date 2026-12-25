@@ -4,6 +4,9 @@
 # A number is the last part of the mesh address: 1 is 10.77.0.1. It is unique
 # over both lists and stays with its machine: never renumber, only add or remove.
 
+# The ssh key that opens the droplets: its name at DigitalOcean, and its private half here.
+ssh_key = { name = "tend-sandbox", file = "~/.ssh/tend-sandbox" }
+
 nodes = {
   mesh-1 = { number = 1, groups = ["db"] }
   mesh-2 = { number = 2, groups = ["monitoring"] }

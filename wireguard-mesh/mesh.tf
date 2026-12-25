@@ -79,7 +79,8 @@ resource "local_file" "ssh_config" {
   filename        = "${path.module}/ssh_config"
   file_permission = "0444" # generated
   content = templatefile("${path.module}/templates/ssh_config.tftpl", {
-    nodes = local.nodes
+    nodes    = local.nodes
+    key_file = var.ssh_key.file
   })
 }
 

@@ -1,7 +1,14 @@
 # The droplets and their firewall. The token comes from DIGITALOCEAN_TOKEN.
 
+variable "ssh_key" {
+  type = object({
+    name = string # in the DigitalOcean account
+    file = string # its private half, on this machine
+  })
+}
+
 data "digitalocean_ssh_key" "admin" {
-  name = "tend-sandbox"
+  name = var.ssh_key.name
 }
 
 resource "digitalocean_tag" "mesh" {
@@ -65,7 +72,7 @@ resource "terraform_data" "ready" {
   connection {
     host        = each.value.ipv4_address
     user        = "root"
-    private_key = file(pathexpand("~/.ssh/tend-sandbox"))
+    private_key = file(pathexpand(var.ssh_key.file))
     timeout     = "5m"
   }
   provisioner "remote-exec" {

@@ -23,7 +23,7 @@ archive "node_exporter" {
   strip_components = 1
 }
 
-# Not DynamicUser, as the other services have: that shows the service a
+# Unlike the other services, this one does not use DynamicUser: that shows a service a
 # read-only / with extra mounts, and node_exporter would report those.
 user "node_exporter" {
   name   = "node_exporter"

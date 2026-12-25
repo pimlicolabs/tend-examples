@@ -1,4 +1,5 @@
 # The mesh: every node is a peer of every other node, and of every client.
+# fleet.hosts is every host of fleet.hcl with its vars, and fleet.host is this one.
 
 variable "mesh_ip" { type = string }
 variable "public_key" { type = string } # read by the other nodes

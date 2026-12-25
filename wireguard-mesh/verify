@@ -1,16 +1,17 @@
 #!/bin/bash
-# Checks the mesh from every node, from a client on this machine, and from
-# outside. Prints a line per check and exits 1 if one failed.
+# Checks the mesh from every node, from a client on this machine, from outside, and
+# from DigitalOcean's private network. Prints a line per check and exits 1 if one failed.
 cd "$(dirname "$0")" || exit 1
 
+start=$(date +%s)
 nodes=$(terraform output -json nodes) || exit 1
 group() { jq -r --arg group "$1" 'to_entries[] | select(.value.groups | index($group)) | .key' <<<"$nodes"; }
 peers=$(jq -r 'to_entries[] | "\(.key)=\(.value.mesh_ip)"' <<<"$nodes") # name=mesh address
-db=$(group db | head -1)
+dbs=$(group db | paste -sd,)
 
-# This part runs on a member: verify <own name> <own address> <interface> <db node> <peers...>
+# This part runs on a member: verify <own name> <own address> <interface> <db nodes, or -> <peers...>
 member=$(cat <<'MEMBER'
-me=$1 address=$2 interface=$3 db=$4; shift 4
+me=$1 address=$2 interface=$3 dbs=${4#-}; shift 4
 check() { # check <text> <command...>: up to 10 tries
   local text=$1; shift
   for _ in {1..10}; do "$@" 2>/dev/null && { echo "ok    $me: $text"; return; }; sleep 1; done
@@ -24,8 +25,7 @@ handshake() {
 }
 ping_() { ip route get "$2" | grep -q "dev $interface " && ping -c 1 -W 2 -M do -s 1392 "$1.mesh" >/dev/null; }
 http() { [ "$(curl -sf -m 5 "http://$1.mesh:8080/")" = "hello from $1" ]; }
-sql() { [ "$(PGCONNECT_TIMEOUT=5 psql -h "$db.mesh" -U mesh -d mesh -XtAc 'select host(inet_client_addr())')" = "$address" ]; }
-mesh_only() { ! ss -ltnH | awk '{ print $4 }' | grep -vE '^127\.|^\[::1\]|:22$' | grep -vF "$address:"; }
+sql() { [ "$(PGCONNECT_TIMEOUT=5 psql -h "$1.mesh" -U mesh -d mesh -XtAc 'select host(inet_client_addr())')" = "$address" ]; }
 
 for peer in "$@"; do
   name=${peer%=*} ip=${peer#*=}
@@ -34,15 +34,27 @@ for peer in "$@"; do
   check "ping $name through $interface, full size" ping_ "$name" "$ip"
   check "handshake with $name" handshake "$ip"
 done
-check "postgresql on $db sees $address" sql
-[ "$interface" = wg0 ] && check "only ssh listens on another address than $address" mesh_only
-echo "done  $me"
+for db in ${dbs//,/ }; do check "postgresql on $db sees $address" sql "$db"; done
 MEMBER
 )
 
+# This part runs on a node: what listens there, beyond the machine itself, is exactly
+# ssh, WireGuard, and these ports on the mesh address: verify <own name> <own address> <ports...>
+listen=$(cat <<'LISTEN'
+me=$1 address=$2; shift 2
+want=$({ printf '%s\n' "tcp 0.0.0.0:22" "tcp [::]:22" "udp 0.0.0.0:51820" "udp [::]:51820"; printf "tcp $address:%s\n" "$@"; } | sort)
+have=$(ss -lntuH | awk '$5 !~ /^(127\.|\[::1\])/ { print $1, $5 }' | sort -u)
+if [ "$have" = "$want" ]; then echo "ok    $me: beside ssh and WireGuard, only $* listen, on $address"
+else echo "FAIL  $me: what listens (>) is not what should (<):" $(diff <(echo "$want") <(echo "$have") | grep '^[<>]'); fi
+LISTEN
+)
+
 node() { # node <name> <mesh address>
-  # shellcheck disable=SC2086 # the peers are words
-  ssh -F ssh_config "$1" bash -s -- "$1" "$2" wg0 "$db" $peers <<<"$member"
+  # shellcheck disable=SC2046,SC2086 # the peers and the ports are words
+  ssh -F ssh_config "$1" bash -s -- "$1" "$2" wg0 "${dbs:--}" $peers <<<"$member"$'\ntrue' &&
+    ssh -F ssh_config "$1" bash -s -- "$1" "$2" $(jq -r --arg me "$1" '[8080, 9100] +
+      (.[$me].groups | map({db: [5432, 9187], monitoring: [9090, 3000]}[.] // []) | add // []) | .[]' <<<"$nodes") <<<"$listen" &&
+    echo "done  $1"
 }
 
 # A client: a container on this machine that uses secrets/standin.conf.
@@ -58,48 +70,69 @@ IMAGE
   docker exec -i mesh-standin sh -c 'umask 077; cat >/etc/wireguard/standin.conf; wg-quick up standin 2>/dev/null' <secrets/standin.conf
   address=$(sed -n 's|^Address = \(.*\)/32$|\1|p' secrets/standin.conf)
   # shellcheck disable=SC2086
-  docker exec -i mesh-standin bash -s -- standin "$address" standin "$db" $peers <<<"$member"
+  docker exec -i mesh-standin bash -s -- standin "$address" standin "${dbs:--}" $peers <<<"$member"$'\ntrue' || return
+  [ -n "$(group monitoring)" ] || echo "skip  standin: no node is in the group monitoring"
   for name in $(group monitoring); do monitoring "$name"; done
   docker rm -f mesh-standin >/dev/null 2>&1
+  echo "done  standin"
 }
 
 # Prometheus and Grafana on one node, asked by the client as a laptop would ask.
 monitoring() {
-  local prometheus="http://$1.mesh:9090" grafana="http://$1.mesh:3000" admin
+  local prometheus="http://$1.mesh:9090" grafana="http://$1.mesh:3000" admin targets panels
+  local deadline=$((SECONDS + 60)) # after the first apply a rate needs two scrapes, 15 seconds apart
   admin="user = \"admin:$(cat secrets/grafana-admin)\""
   # Every node has to be there, and nothing else.
   targets=$(jq -r 'to_entries[] | .key as $name | "node", (.value.groups[] | {db: "postgres", monitoring: "prometheus"}[.] // empty) |
-    "\(.) \($name)"' <<<"$nodes" | sort)
-  up='.data.result[].metric | "\(.job) \(.instance)"'
+    "\(.) \($name) up"' <<<"$nodes" | sort)
 
+  # An answer from before this run does not count.
   try "prometheus on $1 has $(wc -l <<<"$targets") targets, all up" "$targets" \
-    '.data.activeTargets[] | select(.health == "up") | "\(.labels.job) \(.labels.instance)"' "$prometheus/api/v1/targets"
-  try "prometheus on $1 reaches postgresql through the exporter" "$(group db)" \
+    ".data.activeTargets[] | \"\\(.labels.job) \\(.labels.instance) \" +
+      if (.lastScrape | sub(\"[.].*\"; \"Z\") | fromdate) >= $start then .health else \"not asked yet\" end" "$prometheus/api/v1/targets"
+  [ -n "$dbs" ] && try "prometheus on $1 reaches postgresql through the exporter" "$(group db)" \
     '.data.result[].metric.instance' "$prometheus/api/v1/query?query=pg_up==1"
-  try "grafana on $1 is healthy" ok .database "$grafana/api/health"
-  try "grafana on $1 has the dashboard" "Mesh nodes" .dashboard.title "$grafana/api/dashboards/uid/mesh-nodes" "$admin"
-  try "grafana on $1 reads the same targets from prometheus" "$targets" "$up" \
-    "$grafana/api/datasources/proxy/uid/prometheus/api/v1/query?query=up==1" "$admin"
-  while IFS=$'\t' read -r panel query; do
-    try "grafana on $1 has data for \"$panel\"" true '.data.result | length > 0' \
-      "$grafana/api/datasources/proxy/uid/prometheus/api/v1/query?query=$query" "$admin"
-  done < <(jq -r '.panels[] | [.title, (.targets[0].expr | gsub("\\$__rate_interval"; "1m") | @uri)] | @tsv' tend/monitoring/nodes.json)
+
+  try "grafana on $1 is healthy" ok .database "$grafana/api/health" || return
   try "grafana on $1 wants a password" Unauthorized .message "$grafana/api/dashboards/uid/mesh-nodes"
+  # Once: after a few wrong passwords Grafana refuses the right one too, for five minutes.
+  if [ "$(ask .login "$grafana/api/user" "$admin")" != admin ]; then
+    echo "FAIL  standin: grafana on $1 does not take the password in secrets/grafana-admin"
+    return
+  fi
+  echo "ok    standin: grafana on $1 takes the password in secrets/grafana-admin"
+  try "grafana on $1 reads the same targets from prometheus" "$targets" \
+    '.data.result[] | "\(.metric.job) \(.metric.instance) " + if .value[1] == "1" then "up" else "down" end' \
+    "$grafana/api/datasources/proxy/uid/prometheus/api/v1/query?query=up" "$admin"
+
+  # The queries that Grafana has, each with the nodes that must be in its answer.
+  # shellcheck disable=SC2016 # $__rate_interval is Grafana's
+  panels=$(ask '.dashboard.panels[] | [.title, (.targets[0].expr | gsub("\\$__rate_interval"; "1m") | @uri),
+    if .targets[0].expr | test("pg_") then "db" else "all" end] | @tsv' "$grafana/api/dashboards/uid/mesh-nodes" "$admin")
+  [ "$(wc -l <<<"$panels")" = "$(jq '.panels | length' tend/monitoring/nodes.json)" ] || echo "FAIL  standin: grafana on $1 lacks panels of the dashboard"
+  while IFS=$'\t' read -r panel query who; do
+    try "grafana on $1 has data of every node for \"$panel\"" complete \
+      "$(jq -c --arg who "$who" '[to_entries[] | select($who == "all" or (.value.groups | index($who))) | .key]' <<<"$nodes") -
+        [.data.result[].metric.instance] | if . == [] then \"complete\" else . end" \
+      "$grafana/api/datasources/proxy/uid/prometheus/api/v1/query?query=$query" "$admin"
+  done <<<"$panels"
 }
-# try <text> <wanted> <jq filter> <url> [curl config]: up to 40 tries, since a rate needs two scrapes, 15 seconds apart
+# ask <jq filter> <url> [curl config]
+ask() { docker exec -i mesh-standin curl -s -m 5 -K - "$2" <<<"$3" | jq -r "$1" 2>/dev/null | sort; }
+# try <text> <wanted> <jq filter> <url> [curl config]: until the deadline
 try() {
-  for _ in {1..40}; do
-    [ "$(docker exec -i mesh-standin curl -s -m 5 -K - "$4" <<<"$5" | jq -r "$3" 2>/dev/null | sort)" = "$2" ] &&
-      { echo "ok    standin: $1"; return; }
+  while true; do
+    [ "$(ask "$3" "$4" "$5")" = "$2" ] && { echo "ok    standin: $1"; return; }
+    [ "$SECONDS" -ge "$deadline" ] && { echo "FAIL  standin: $1"; return 1; }
     sleep 1
   done
-  echo "FAIL  standin: $1"
 }
 
 # This part runs where only ssh may answer: verify <where> <name=address...>
 # No answer at all (124) is the cloud firewall.
 closed=$(cat <<'CLOSED'
 where=$1; shift
+[ $# = 0 ] && echo "skip  $where: no other node is in it"
 for node in "$@"; do
   name=${node%=*} ip=${node#*=}
   timeout 5 bash -c "</dev/tcp/$ip/22" 2>/dev/null && echo "ok    $where: ssh on $name ($ip) answers" || echo "FAIL  $where: no ssh on $name ($ip)"

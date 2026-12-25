@@ -8,7 +8,7 @@ Host ${name}
 %{ endfor ~}
 Host *
   User root
-  IdentityFile ~/.ssh/tend-sandbox
+  IdentityFile ${key_file}
   IdentitiesOnly yes
   # Beside this file: tend runs ssh in the directory of fleet.hcl.
   UserKnownHostsFile known_hosts

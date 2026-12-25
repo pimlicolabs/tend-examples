@@ -5,6 +5,9 @@ locals {
   mesh = jsondecode(file("mesh.json"))
 }
 
+# A host's config is the directories of all its groups, read as one: what tend/base
+# declares, tend/db and tend/monitoring can use.
+
 # Every node: WireGuard, the names of the others, the HTTP page, node_exporter.
 group "all" {
   config      = ["./tend/base"]
