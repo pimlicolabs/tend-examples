@@ -14,8 +14,9 @@ tend apply -f fleet.hcl --provider postgres=../bin/postgres   # WireGuard and se
 ./verify                            # is it all reachable, and only over the mesh?
 ```
 
-A new node takes about 1m40s in Terraform (most of it the first boot) and 20s in
-tend, a removed one 25s and 5s, `verify` under a minute. The tunnels between the
+A new node takes about 2m in Terraform (most of it the first boot) and 40s in tend, a
+removed one 25s and 10s, `verify` half a minute. The first apply on the node with
+Grafana takes 2m, most of it for its package of 410 MB. The tunnels between the
 other nodes stay up. Terraform also says that `mesh.json`, `ssh_config` and the
 client configs "must be replaced": that is normal, read its droplet lines.
 
@@ -47,7 +48,8 @@ first page is the dashboard of the nodes. Prometheus itself is on port 9090.
 - Every node runs node_exporter, and Prometheus takes its targets from the fleet: a new
   node shows up after the three commands above, and nobody edits a list.
 - A new password: `terraform apply -replace=random_password.grafana`, then `tend apply`.
-  Change it there and not in Grafana, where the next `tend apply` would undo it.
+  Change it there and not in Grafana, where the next `tend apply` would undo it. A
+  browser that is logged in stays so.
 - An upgrade is an edit of the version, and of the checksum beside it, in
   `tend/base/node_exporter.hcl`, `tend/db/postgres_exporter.hcl`,
   `tend/monitoring/prometheus.hcl` or `grafana.hcl`.
