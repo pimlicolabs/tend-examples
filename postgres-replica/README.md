@@ -33,9 +33,14 @@ droplets cost about $0.40 a day, and Spaces $5 a month once the account has a bu
   primary. tend has no order between hosts: the replica waits up to 5 minutes.
 - An application in the VPC uses the database and role `app` on port 5432. The password
   is in `secrets/app.password`. By hand: `ssh -F ssh_config pg-1`.
-- The end: `terraform destroy && git clean -fdX .`, which also deletes the backups, and
-  then the files that git ignores here. The state and `secrets/` hold passwords: until
-  then, keep them private.
+- The end, in this directory. The first command deletes the backups too, and the second
+  the passwords, which are in the state and in `secrets/`: until then, keep them private.
+
+  ```sh
+  terraform destroy
+  rm -rf secrets known_hosts terraform.tfstate terraform.tfstate.backup
+  rm -f drill/known_hosts drill/terraform.tfstate drill/terraform.tfstate.backup
+  ```
 
 ## Changes
 
