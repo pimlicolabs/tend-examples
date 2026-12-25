@@ -44,6 +44,7 @@ locals {
     for name, node in var.nodes : name => {
       id         = local.droplets[name].id
       ip         = local.droplets[name].ip
+      private_ip = local.droplets[name].private_ip
       mesh_ip    = "10.77.0.${node.number}"
       public_key = wireguard_asymmetric_key.peer[name].public_key
       groups     = node.groups
@@ -102,6 +103,28 @@ resource "local_sensitive_file" "client_conf" {
   })
 }
 
+# Grafana's admin.
+resource "random_password" "grafana" {
+  length  = 32
+  special = false
+}
+
+resource "local_sensitive_file" "grafana_password" {
+  filename             = "${path.module}/secrets/grafana-admin"
+  content              = random_password.grafana.result
+  file_permission      = "0600"
+  directory_permission = "0700"
+}
+
+# What verify reads.
 output "nodes" {
-  value = { for name, node in local.nodes : name => { ip = node.ip, mesh_ip = node.mesh_ip, groups = node.groups } }
+  value = {
+    for name, node in local.nodes : name => {
+      ip         = node.ip
+      private_ip = node.private_ip # in DigitalOcean's network of the region, not in the mesh
+      region     = var.nodes[name].region
+      mesh_ip    = node.mesh_ip
+      groups     = node.groups
+    }
+  }
 }

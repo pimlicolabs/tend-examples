@@ -20,7 +20,7 @@ resource "digitalocean_droplet" "node" {
 }
 
 # From the internet: ssh, WireGuard and ping. It goes by the tag, so it covers
-# new nodes too. HTTP and PostgreSQL are left out: only the mesh reaches them.
+# new nodes too. Everything else is left out: only the mesh reaches it.
 resource "digitalocean_firewall" "mesh" {
   name = "tend-mesh"
   tags = [digitalocean_tag.mesh.id]
@@ -74,5 +74,5 @@ resource "terraform_data" "ready" {
 }
 
 locals {
-  droplets = { for name, d in digitalocean_droplet.node : name => { id = d.id, ip = d.ipv4_address } }
+  droplets = { for name, d in digitalocean_droplet.node : name => { id = d.id, ip = d.ipv4_address, private_ip = d.ipv4_address_private } }
 }

@@ -5,16 +5,21 @@ locals {
   mesh = jsondecode(file("mesh.json"))
 }
 
-# Every node: WireGuard, the names of the others, the HTTP page.
+# Every node: WireGuard, the names of the others, the HTTP page, node_exporter.
 group "all" {
   config      = ["./tend/base"]
   vars        = { clients = local.mesh.clients }
   ssh_options = ["-F", "ssh_config"]
 }
 
-# Nodes with groups = ["db"]: PostgreSQL.
+# Nodes with groups = ["db"]: PostgreSQL and its exporter.
 group "db" {
   config = ["./tend/db"]
+}
+
+# Nodes with groups = ["monitoring"]: Prometheus and Grafana.
+group "monitoring" {
+  config = ["./tend/monitoring"]
 }
 
 hosts {

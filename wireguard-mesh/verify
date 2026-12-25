@@ -4,8 +4,9 @@
 cd "$(dirname "$0")" || exit 1
 
 nodes=$(terraform output -json nodes) || exit 1
+group() { jq -r --arg group "$1" 'to_entries[] | select(.value.groups | index($group)) | .key' <<<"$nodes"; }
 peers=$(jq -r 'to_entries[] | "\(.key)=\(.value.mesh_ip)"' <<<"$nodes") # name=mesh address
-db=$(jq -r '[to_entries[] | select(.value.groups | index("db")) | .key][0]' <<<"$nodes")
+db=$(group db | head -1)
 
 # This part runs on a member: verify <own name> <own address> <interface> <db node> <peers...>
 member=$(cat <<'MEMBER'
@@ -24,6 +25,7 @@ handshake() {
 ping_() { ip route get "$2" | grep -q "dev $interface " && ping -c 1 -W 2 -M do -s 1392 "$1.mesh" >/dev/null; }
 http() { [ "$(curl -sf -m 5 "http://$1.mesh:8080/")" = "hello from $1" ]; }
 sql() { [ "$(PGCONNECT_TIMEOUT=5 psql -h "$db.mesh" -U mesh -d mesh -XtAc 'select host(inet_client_addr())')" = "$address" ]; }
+mesh_only() { ! ss -ltnH | awk '{ print $4 }' | grep -vE '^127\.|^\[::1\]|:22$' | grep -vF "$address:"; }
 
 for peer in "$@"; do
   name=${peer%=*} ip=${peer#*=}
@@ -33,18 +35,18 @@ for peer in "$@"; do
   check "handshake with $name" handshake "$ip"
 done
 check "postgresql on $db sees $address" sql
+[ "$interface" = wg0 ] && check "only ssh listens on another address than $address" mesh_only
 echo "done  $me"
 MEMBER
 )
 
-all() {
-  for peer in $peers; do
-    name=${peer%=*}
-    # shellcheck disable=SC2086 # the peers are words
-    ssh -F ssh_config "$name" bash -s -- "$name" "${peer#*=}" wg0 "$db" $peers <<<"$member" 2>&1
-  done
+node() { # node <name> <mesh address>
+  # shellcheck disable=SC2086 # the peers are words
+  ssh -F ssh_config "$1" bash -s -- "$1" "$2" wg0 "$db" $peers <<<"$member"
+}
 
-  # A client: a container on this machine that uses secrets/standin.conf.
+# A client: a container on this machine that uses secrets/standin.conf.
+client() {
   docker build -q -t mesh-standin - >/dev/null <<'IMAGE'
 FROM ubuntu:24.04
 RUN apt-get update && apt-get install -y --no-install-recommends wireguard-tools iproute2 iputils-ping curl postgresql-client
@@ -56,24 +58,78 @@ IMAGE
   docker exec -i mesh-standin sh -c 'umask 077; cat >/etc/wireguard/standin.conf; wg-quick up standin 2>/dev/null' <secrets/standin.conf
   address=$(sed -n 's|^Address = \(.*\)/32$|\1|p' secrets/standin.conf)
   # shellcheck disable=SC2086
-  docker exec -i mesh-standin bash -s -- standin "$address" standin "$db" $peers <<<"$member" 2>&1
+  docker exec -i mesh-standin bash -s -- standin "$address" standin "$db" $peers <<<"$member"
+  for name in $(group monitoring); do monitoring "$name"; done
   docker rm -f mesh-standin >/dev/null 2>&1
-
-  # Outside: this machine is no member. No answer at all (124) is the cloud firewall.
-  while read -r name ip; do
-    timeout 5 bash -c "</dev/tcp/$ip/22" 2>/dev/null && echo "ok    outside: ssh on $name ($ip) answers" || echo "FAIL  outside: no ssh on $name ($ip)"
-    for port in 8080 5432; do
-      timeout 3 bash -c "</dev/tcp/$ip/$port" 2>/dev/null
-      [ $? = 124 ] && echo "ok    outside: $port on $name ($ip) is filtered" || echo "FAIL  outside: $port on $name ($ip) is open or refused, not filtered"
-    done
-  done < <(jq -r 'to_entries[] | "\(.key) \(.value.ip)"' <<<"$nodes")
-  echo "done  outside"
 }
 
-log=$(mktemp); trap 'rm -f "$log"' EXIT
-all | tee "$log"
+# Prometheus and Grafana on one node, asked by the client as a laptop would ask.
+monitoring() {
+  local prometheus="http://$1.mesh:9090" grafana="http://$1.mesh:3000" admin
+  admin="user = \"admin:$(cat secrets/grafana-admin)\""
+  # Every node has to be there, and nothing else.
+  targets=$(jq -r 'to_entries[] | .key as $name | "node", (.value.groups[] | {db: "postgres", monitoring: "prometheus"}[.] // empty) |
+    "\(.) \($name)"' <<<"$nodes" | sort)
+  up='.data.result[].metric | "\(.job) \(.instance)"'
 
-# Every node, the client and the outside must have got to their end.
-fails=$(grep -c '^FAIL' "$log"); ran=$(grep -c '^done' "$log"); want=$(($(wc -w <<<"$peers") + 2))
-echo "$(grep -c '^ok' "$log") ok, $fails failed, $ran of $want places ran"
-[ "$fails" = 0 ] && [ "$ran" = "$want" ]
+  try "prometheus on $1 has $(wc -l <<<"$targets") targets, all up" "$targets" \
+    '.data.activeTargets[] | select(.health == "up") | "\(.labels.job) \(.labels.instance)"' "$prometheus/api/v1/targets"
+  try "prometheus on $1 reaches postgresql through the exporter" "$(group db)" \
+    '.data.result[].metric.instance' "$prometheus/api/v1/query?query=pg_up==1"
+  try "grafana on $1 is healthy" ok .database "$grafana/api/health"
+  try "grafana on $1 has the dashboard" "Mesh nodes" .dashboard.title "$grafana/api/dashboards/uid/mesh-nodes" "$admin"
+  try "grafana on $1 reads the same targets from prometheus" "$targets" "$up" \
+    "$grafana/api/datasources/proxy/uid/prometheus/api/v1/query?query=up==1" "$admin"
+  try "grafana on $1 wants a password" Unauthorized .message "$grafana/api/dashboards/uid/mesh-nodes"
+}
+# try <text> <wanted> <jq filter> <url> [curl config]: up to 20 tries, since a new node is scraped after 15 seconds
+try() {
+  for _ in {1..20}; do
+    [ "$(docker exec -i mesh-standin curl -s -m 5 -K - "$4" <<<"$5" | jq -r "$3" 2>/dev/null | sort)" = "$2" ] &&
+      { echo "ok    standin: $1"; return; }
+    sleep 1
+  done
+  echo "FAIL  standin: $1"
+}
+
+# This part runs where only ssh may answer: verify <where> <name=address...>
+# No answer at all (124) is the cloud firewall.
+closed=$(cat <<'CLOSED'
+where=$1; shift
+for node in "$@"; do
+  name=${node%=*} ip=${node#*=}
+  timeout 5 bash -c "</dev/tcp/$ip/22" 2>/dev/null && echo "ok    $where: ssh on $name ($ip) answers" || echo "FAIL  $where: no ssh on $name ($ip)"
+  for port in 8080 5432 9100 9187 9090 3000; do
+    { timeout 3 bash -c "</dev/tcp/$ip/$port" 2>/dev/null
+      [ $? = 124 ] && echo "ok    $where: $port on $name ($ip) is filtered" || echo "FAIL  $where: $port on $name ($ip) is open or refused, not filtered"; } &
+  done
+  wait
+done
+echo "done  $where"
+CLOSED
+)
+
+# This machine is no member.
+# shellcheck disable=SC2046
+outside() { bash -s -- outside $(jq -r 'to_entries[] | "\(.key)=\(.value.ip)"' <<<"$nodes") <<<"$closed"; }
+
+# DigitalOcean's private network joins the nodes of one region.
+private() { # private <name>
+  # shellcheck disable=SC2046
+  ssh -F ssh_config "$1" bash -s -- "$1/private" $(jq -r --arg me "$1" '.[$me].region as $region | to_entries[] |
+    select(.key != $me and .value.region == $region) | "\(.key)=\(.value.private_ip)"' <<<"$nodes") <<<"$closed"
+}
+
+# All places at the same time, each into a file, printed in this order.
+logs=$(mktemp -d); trap 'rm -rf "$logs"' EXIT
+places=()
+start() { "$@" >"$logs/${#places[@]}" 2>&1 & places+=($!); }
+for peer in $peers; do start node "${peer%=*}" "${peer#*=}"; start private "${peer%=*}"; done
+start client
+start outside
+for i in "${!places[@]}"; do wait "${places[$i]}"; cat "$logs/$i"; done
+
+# Every place must have got to its end.
+fails=$(cat "$logs"/* | grep -c '^FAIL'); ran=$(cat "$logs"/* | grep -c '^done')
+echo "$(cat "$logs"/* | grep -c '^ok') ok, $fails failed, $ran of ${#places[@]} places ran"
+[ "$fails" = 0 ] && [ "$ran" = "${#places[@]}" ]

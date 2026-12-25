@@ -10,6 +10,10 @@ terraform {
       source  = "hashicorp/local"
       version = "~> 2.9"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
+    }
     wireguard = {
       source  = "OJFord/wireguard"
       version = "0.5.0"

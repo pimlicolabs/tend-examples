@@ -1,8 +1,8 @@
 # WireGuard mesh
 
 DigitalOcean droplets in a WireGuard full mesh. Terraform makes the machines and
-the keys, tend configures them. Every node serves a test page and one runs
-PostgreSQL; both answer on the mesh only.
+the keys, tend configures them. Every node serves a test page, one runs PostgreSQL,
+and one watches them all with Prometheus and Grafana. All of it answers on the mesh only.
 
 `nodes.auto.tfvars` lists the machines and the clients. Terraform writes what tend
 needs of them to `mesh.json`. `fleet.hcl` reads that, and says what runs where: it is
@@ -33,7 +33,30 @@ client configs "must be replaced": that is normal, read its droplet lines.
   succeeds. The mesh itself keeps running: fix the line and apply again.
 - Laptop lost: `terraform apply -replace='wireguard_asymmetric_key.peer["laptop"]'`,
   then the `tend apply` above. The old key works until that second command.
+- A node's `groups` say what else it runs: `db` is PostgreSQL, `monitoring` is
+  Prometheus and Grafana.
 - By hand: `ssh -F ssh_config mesh-1`, then `wg show`.
 - `mesh-1` holds the database. Its data goes with the droplet.
+
+## Monitoring
+
+Open `http://10.77.0.2:3000` on the laptop, the mesh address of the node with the group
+`monitoring`. The user is `admin`, and the password is in `secrets/grafana-admin`. The
+first page is the dashboard of the nodes. Prometheus itself is on port 9090.
+
+- Every node runs node_exporter, and Prometheus takes its targets from the fleet: a new
+  node shows up after the three commands above, and nobody edits a list.
+- A new password: `terraform apply -replace=random_password.grafana`, then `tend apply`.
+  Change it there and not in Grafana, where the next `tend apply` would undo it.
+- An upgrade is an edit of the version, and of the checksum beside it, in
+  `tend/base/node_exporter.hcl`, `tend/db/postgres_exporter.hcl`,
+  `tend/monitoring/prometheus.hcl` or `grafana.hcl`.
+- `monitoring` can move to another node, but its data does not: Prometheus starts empty
+  there. The old node keeps `/var/lib/prometheus` and `/var/lib/grafana`: delete them by
+  hand, or move the group back and the data is there again.
+- There are no alerts, and Prometheus keeps 15 days.
+
+## Ending it
+
 - The end: `terraform destroy && rm -rf terraform.tfstate* known_hosts secrets`
 - `terraform.tfstate*` and `secrets/` hold private keys: keep this directory 0700.
