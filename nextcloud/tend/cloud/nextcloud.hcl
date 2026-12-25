@@ -5,8 +5,8 @@ locals {
   # An upgrade is an edit of these two lines, by one major version at most. The
   # checksum: https://download.nextcloud.com/server/releases/nextcloud-<version>.zip.sha256
   nextcloud = {
-    version = "34.0.6"
-    sha256  = "ec74a0cf6de20e2a234c5bde55e370e4a7f12b46a266ae3d33c8f3edc17b153e"
+    version = "34.0.7"
+    sha256  = "cf3427696ab1af0e6cd607435ccd953e25ca3842c55430fc8490d28a37cb10cd"
   }
 
   # Nextcloud writes into config.php that it is installed, and at the end of an
@@ -44,13 +44,9 @@ download "nextcloud" {
 # An upgrade, step 1, before the new code comes: maintenance mode, which stays on
 # until step 2, and a backup.
 exec "upgrade_begin" {
-  unless       = "! ${local.is_installed} || ${local.is_upgraded}"
-  command      = <<-EOT
-    set -e
-    occ maintenance:mode --on
-    while systemctl is-active --quiet nextcloud-cron.service; do sleep 1; done
-    nextcloud-backup
-  EOT
+  unless       = "! ${local.is_installed} || ${local.is_upgraded} || grep -qsxF ${local.nextcloud.version} /var/lib/nextcloud-upgrading"
+  command      = file("upgrade-begin.sh")
+  env          = { VERSION = local.nextcloud.version }
   irreversible = true
   depends_on   = [download.nextcloud, file.occ, file.backup]
 }
@@ -118,13 +114,14 @@ exec "install" {
 # on, and the next apply tries again.
 exec "upgrade" {
   unless       = local.is_upgraded
-  command      = "occ upgrade --no-interaction && occ maintenance:mode --off"
+  command      = "occ upgrade --no-interaction && occ maintenance:mode --off && rm /var/lib/nextcloud-upgrading"
   irreversible = true
   depends_on   = [exec.install, systemd_service.php]
 }
 
 # What Nextcloud leaves to the administrator after an installation or an upgrade, since
-# it can take long with much data. The site is up while this runs.
+# it can take long with much data. The site is up except for the last line, which turns
+# maintenance mode on for itself.
 exec "database" {
   unless       = "true"
   command      = <<-EOT
