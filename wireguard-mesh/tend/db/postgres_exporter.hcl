@@ -1,16 +1,18 @@
 # PostgreSQL's metrics for Prometheus, on the mesh address only.
 
 locals {
-  # An upgrade is an edit here. The checksum is in the release's sha256sums.txt.
+  # An upgrade is an edit of both. The checksum is in the release's sha256sums.txt.
   postgres_exporter = {
     version = "0.21.1"
     sha256  = "02f316da4e9e409749d6f3b25102d3561cb408023110f3653f6514548926ff0c"
   }
 }
 
+# The version is in the path too: tend looks at the content alone, so without it a new
+# version with the old checksum would change nothing, and say nothing.
 download "postgres_exporter" {
   url    = "https://github.com/prometheus-community/postgres_exporter/releases/download/v${local.postgres_exporter.version}/postgres_exporter-${local.postgres_exporter.version}.linux-amd64.tar.gz"
-  path   = "/var/cache/postgres_exporter.tar.gz"
+  path   = "/var/cache/postgres_exporter-${local.postgres_exporter.version}.tar.gz"
   sha256 = local.postgres_exporter.sha256
 }
 
