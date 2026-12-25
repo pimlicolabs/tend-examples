@@ -80,11 +80,15 @@ monitoring() {
   try "grafana on $1 has the dashboard" "Mesh nodes" .dashboard.title "$grafana/api/dashboards/uid/mesh-nodes" "$admin"
   try "grafana on $1 reads the same targets from prometheus" "$targets" "$up" \
     "$grafana/api/datasources/proxy/uid/prometheus/api/v1/query?query=up==1" "$admin"
+  while IFS=$'\t' read -r panel query; do
+    try "grafana on $1 has data for \"$panel\"" true '.data.result | length > 0' \
+      "$grafana/api/datasources/proxy/uid/prometheus/api/v1/query?query=$query" "$admin"
+  done < <(jq -r '.panels[] | [.title, (.targets[0].expr | gsub("\\$__rate_interval"; "1m") | @uri)] | @tsv' tend/monitoring/nodes.json)
   try "grafana on $1 wants a password" Unauthorized .message "$grafana/api/dashboards/uid/mesh-nodes"
 }
-# try <text> <wanted> <jq filter> <url> [curl config]: up to 20 tries, since a new node is scraped after 15 seconds
+# try <text> <wanted> <jq filter> <url> [curl config]: up to 40 tries, since a rate needs two scrapes, 15 seconds apart
 try() {
-  for _ in {1..20}; do
+  for _ in {1..40}; do
     [ "$(docker exec -i mesh-standin curl -s -m 5 -K - "$4" <<<"$5" | jq -r "$3" 2>/dev/null | sort)" = "$2" ] &&
       { echo "ok    standin: $1"; return; }
     sleep 1

@@ -13,6 +13,8 @@
       "type": "stat",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"x": 0, "y": 0, "w": 24, "h": 5},
+      "timeFrom": "1m",
+      "hideTimeOverride": true,
       "fieldConfig": {
         "defaults": {
           "color": {"mode": "thresholds"},
@@ -26,9 +28,8 @@
         {
           "refId": "A",
           "datasource": {"type": "prometheus", "uid": "prometheus"},
-          "expr": "sort_by_label(up, \"job\", \"instance\")",
-          "legendFormat": "{{job}} {{instance}}",
-          "instant": true
+          "expr": "up",
+          "legendFormat": "{{job}} {{instance}}"
         }
       ],
       "description": "What Prometheus scrapes, and whether it answered the last time.",
@@ -47,7 +48,7 @@
       "gridPos": {"x": 0, "y": 5, "w": 12, "h": 8},
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "palette-classic-by-name"},
+          "color": {"mode": "palette-classic"},
           "min": 0,
           "unit": "percentunit",
           "max": 1,
@@ -73,7 +74,7 @@
       "gridPos": {"x": 12, "y": 5, "w": 12, "h": 8},
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "palette-classic-by-name"},
+          "color": {"mode": "palette-classic"},
           "min": 0,
           "unit": "percentunit",
           "max": 1,
@@ -99,7 +100,7 @@
       "gridPos": {"x": 0, "y": 13, "w": 12, "h": 8},
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "palette-classic-by-name"},
+          "color": {"mode": "palette-classic"},
           "min": 0,
           "unit": "Bps",
           "custom": {"lineWidth": 2, "fillOpacity": 0, "showPoints": "never", "axisSoftMin": 0}
@@ -124,7 +125,7 @@
       "gridPos": {"x": 12, "y": 13, "w": 12, "h": 8},
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "palette-classic-by-name"},
+          "color": {"mode": "palette-classic"},
           "min": 0,
           "unit": "Bps",
           "custom": {"lineWidth": 2, "fillOpacity": 0, "showPoints": "never", "axisSoftMin": 0}
@@ -168,7 +169,7 @@
         {
           "refId": "A",
           "datasource": {"type": "prometheus", "uid": "prometheus"},
-          "expr": "1 - node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"}",
+          "expr": "sort_desc(1 - node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"})",
           "legendFormat": "{{instance}}",
           "instant": true
         }
@@ -183,7 +184,7 @@
       "gridPos": {"x": 12, "y": 21, "w": 12, "h": 8},
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "palette-classic-by-name"},
+          "color": {"mode": "palette-classic"},
           "min": 0,
           "unit": "tps",
           "custom": {"lineWidth": 2, "fillOpacity": 0, "showPoints": "never", "axisSoftMin": 0}
