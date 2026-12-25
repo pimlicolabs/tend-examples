@@ -15,6 +15,16 @@ differs=$(occ config:list --output json | jq -r --slurpfile wanted /etc/nextclou
   | "\(.app)\t\(.key)\t\(.value)"')
 [ -n "$differs" ] || exit 0
 
+# Its background jobs go first: Nextcloud leaves them when an app is turned off, and
+# then logs a warning for each, since it can't load them.
+turn_off() {
+  sed -n 's:.*<job>\(.*\)</job>.*:\1:p' /var/www/nextcloud/*apps/"$1"/appinfo/info.xml |
+    while read -r class; do
+      occ background-job:list --class "$class" --output json </dev/null | jq -r '.[].id'
+    done | xargs --no-run-if-empty -n 1 occ background-job:delete --no-interaction
+  occ app:disable "$1"
+}
+
 if [ "${1:-}" != --fix ]; then
   echo "$differs"
   exit 1
@@ -22,7 +32,7 @@ fi
 while IFS=$'\t' read -r app key value; do
   case $key:$value in
     enabled:yes) occ app:enable "$app" </dev/null ;;
-    enabled:no) occ app:disable "$app" </dev/null ;;
+    enabled:no) turn_off "$app" </dev/null ;;
     *) occ config:app:set "$app" "$key" --value "$value" </dev/null ;;
   esac
 done <<<"$differs"

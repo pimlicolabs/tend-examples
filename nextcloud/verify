@@ -61,11 +61,12 @@ upload() {
   as_user -o /dev/null "$dav/proof.txt" 2>/dev/null || as_user -T - "$dav/proof.txt" <<<"$text"
 }
 
-# It exits 1 for a hint too. The hint on two-factor authentication is accepted: see the
-# README. Two checks look at the address of the browser, which occ does not have.
+# It exits 1 for a hint too. Two hints are accepted: see the README. Two more checks look
+# at the address of the browser, which occ does not have.
 setup_checks() {
   local got; got=$(on_host occ setupchecks --output json) || true
   jq -re '[.[] | to_entries[] | select(.value.severity != "success") | select(.key | endswith("TwoFactorConfiguration") | not)
+    | select((.key | endswith("LogErrors")) and .value.severity == "info" | not)
     | select(.value.description != "Your remote address could not be determined.")
     | "\(.key | split("\\") | last): \(.value.description)"] | if . == [] then empty else .[] end' <<<"$got" && return 1
   jq -e 'length > 0' <<<"$got" >/dev/null
@@ -92,6 +93,12 @@ host_firewall() { # the ports that ufw lets in
   local got; got=$(on_host ufw status | awk '$2 == "ALLOW" { print $1 }' | sort -u | paste -sd ' ')
   [ "$got" = "22/tcp 443/tcp 80/tcp" ] || { echo "$got"; return 1; }
 }
+
+# The first run after the installation starts at once, but sleeps for up to 3 minutes
+# before it asks for updates, as once a day later.
+on_host '[ -n "$(occ config:app:get core lastcron)" ] || {
+  echo "waiting for the first run of the background jobs, up to 5 minutes"
+  for i in $(seq 60); do sleep 5; [ -z "$(occ config:app:get core lastcron)" ] || break; done; }'
 
 check "https://$domain/ has Nextcloud $version, and is not in maintenance" status
 check "http goes to https" redirects
