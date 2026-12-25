@@ -1,0 +1,81 @@
+#!/bin/bash
+# Checks the cluster from inside and from this machine. Prints a line per check and
+# exits 1 if one failed.
+cd "$(dirname "$0")" || exit 1
+
+nodes=$(terraform output -json nodes | jq -r 'to_entries[] | "\(.key) \(.value.ip) \(.value.private_ip) \(.value.role)"') || exit 1
+names=$(cut -d' ' -f1 <<<"$nodes")
+servers=$(awk '$4 == "server" { print $1 }' <<<"$nodes")
+
+result() { if [ "$1" = 0 ]; then echo "ok    $2"; else echo "FAIL  $2"; fi; }
+check() { # check <text> <command...>: up to 10 tries
+  local text=$1; shift
+  for _ in {1..10}; do "$@" 2>/dev/null && { result 0 "$text"; return; }; sleep 2; done
+  result 1 "$text"
+}
+# shellcheck disable=SC2029 # the arguments are for here
+on() { ssh -n -F ssh_config "$@"; }
+export -f result check on
+
+ready() { [ "$(on "$api" kubectl get node "$1" -o "'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}'")" = True ]; }
+no_others() { [ "$(on "$api" kubectl get nodes -o "'jsonpath={.items[*].metadata.name}'" | tr ' ' '\n' | sort)" = "$(sort <<<"$names")" ]; }
+
+# etcd's own answer: k3s has no etcdctl.
+etcd() {
+  local tls=/var/lib/rancher/k3s/server/tls/etcd
+  on "$1" curl -sf -m 10 --cacert $tls/server-ca.crt --cert $tls/client.crt --key $tls/client.key "${@:3}" "https://127.0.0.1:2382$2"
+}
+etcd_healthy() { [ "$(etcd "$1" /health | jq -r .health)" = true ]; }
+# A member's name is the node's, "-" and 8 digits. A learner has no vote yet.
+etcd_members() {
+  [ "$(etcd "$1" /v3/cluster/member/list -d '{}' | jq -r '.members[] | select(.isLearner | not) | .name' | sed 's/-[0-9a-f]\{8\}$//' | sort)" = "$(sort <<<"$servers")" ]
+}
+
+# Ten requests to a node's port. Its answer comes from any of the pods.
+web() {
+  [ "$(on "$api" "for i in {1..10}; do curl -sf -m 5 http://$1:30080/ | grep ^Hostname; done" | wc -l)" = 10 ]
+}
+
+filtered() { # no answer at all (124) is the cloud firewall
+  timeout 3 bash -c "</dev/tcp/$2/$3" 2>/dev/null
+  [ $? = 124 ]
+  result $? "outside: $4 on $1 ($2:$3) is filtered"
+}
+ssh_answers() {
+  timeout 5 bash -c "</dev/tcp/$2/22" 2>/dev/null
+  result $? "outside: ssh on $1 ($2:22) answers"
+}
+
+# Each check runs by itself, and all at once.
+all() {
+  for name in $names; do check "$name is Ready" ready "$name" & done
+  check "the cluster has no other nodes" no_others &
+  for name in $servers; do
+    check "etcd on $name is healthy" etcd_healthy "$name" &
+    check "etcd on $name has the $(wc -l <<<"$servers") servers as members" etcd_members "$name" &
+  done
+  while read -r name ip private_ip _; do
+    check "the web server answers through $name ($private_ip:30080)" web "$private_ip" &
+    ssh_answers "$name" "$ip" &
+    filtered "$name" "$ip" 6443 "the API" &
+    filtered "$name" "$ip" 10250 "the kubelet" &
+    filtered "$name" "$ip" 2379 "etcd" &
+    filtered "$name" "$ip" 2380 "etcd's peer port" &
+    filtered "$name" "$ip" 30080 "the web server" &
+  done <<<"$nodes"
+  wait
+}
+
+# The questions about the cluster go to the first server whose API is well.
+api=
+for name in $servers; do
+  if on "$name" kubectl get --raw /readyz >/dev/null 2>&1; then api=$name; break; fi
+done
+[ -n "$api" ] || { echo "FAIL  no server has an API that answers"; exit 1; }
+echo "asking $api about the cluster"
+
+log=$(all | sort -k1,1 -k2)
+echo "$log"
+fails=$(grep -c '^FAIL' <<<"$log")
+echo "$(grep -c '^ok' <<<"$log") ok, $fails failed"
+[ "$fails" = 0 ]
