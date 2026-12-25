@@ -6,7 +6,7 @@ configures them, and a `verify` script checks the result from outside.
 
 | Example | What it sets up |
 |---|---|
-| [wireguard-mesh](wireguard-mesh/) | Droplets in a WireGuard full mesh that a laptop can join, with a test page on every node and PostgreSQL on one |
+| [wireguard-mesh](wireguard-mesh/) | Droplets in a WireGuard full mesh that a laptop can join, with a test page on every node, PostgreSQL on one, and Prometheus and Grafana that watch them all |
 
 ## Running one
 
