@@ -7,8 +7,18 @@ answers inside the VPC only.
 
 `machines.auto.tfvars` lists the machines and names the primary. Terraform makes the
 droplets, the bucket and the passwords, and writes what tend needs of them to
-`postgres.json` and `secrets/`. `fleet.hcl` reads that and says what runs where. After
-any edit:
+`postgres.json` and `secrets/`. `fleet.hcl` reads that and says what runs where.
+
+First, once:
+
+- Install Terraform 1.9 or newer and `jq`. Build tend and its postgres provider, as the
+  README one level up says; that takes Go.
+- Put a DigitalOcean token in `DIGITALOCEAN_TOKEN`. In `machines.auto.tfvars`, set
+  `ssh_key` to the name of your ssh key at DigitalOcean. Its private half has to be
+  `~/.ssh/<that name>`.
+- `terraform init`
+
+Then, and after every edit:
 
 ```sh
 terraform apply                                               # machines, bucket, passwords
@@ -16,18 +26,16 @@ tend apply -f fleet.hcl --provider postgres=../bin/postgres   # PostgreSQL and b
 ./verify                                                      # does it all work?
 ```
 
-From nothing, that takes about 2 minutes, 2 minutes and 10 seconds. The droplets cost
-about $0.40 a day, and Spaces has a monthly price ($5) once the account has a bucket.
+From nothing, Terraform takes about 2 minutes, tend 1 to 2, and `verify` 10 seconds. The
+droplets cost about $0.40 a day, and Spaces $5 a month once the account has a bucket.
 
-- First time: put a DigitalOcean token in `DIGITALOCEAN_TOKEN` and the name of your
-  ssh key there in `machines.auto.tfvars`, and run `terraform init`. You need `jq`, and
-  tend with its postgres provider, as the README one level up says.
 - One `tend apply` does both machines, although a replica starts as a copy of the
   primary. tend has no order between hosts: the replica waits up to 5 minutes.
 - An application in the VPC uses the database and role `app` on port 5432. The password
   is in `secrets/app.password`. By hand: `ssh -F ssh_config pg-1`.
-- The end: `terraform destroy && rm -rf terraform.tfstate* known_hosts secrets`. It
-  deletes the backups too. The state and `secrets/` hold passwords: keep them private.
+- The end: `terraform destroy && git clean -fdX .`, which also deletes the backups, and
+  then the files that git ignores here. The state and `secrets/` hold passwords: until
+  then, keep them private.
 
 ## Changes
 
@@ -36,7 +44,8 @@ about $0.40 a day, and Spaces has a monthly price ($5) once the account has a bu
 - **A lost replica:** `terraform apply` and `tend apply` make it again.
 - **A setting:** in `tend/db/reload.conf.tmpl` when a reload is enough, otherwise in
   `restart.conf.tmpl`, which restarts all servers at about the same time. PostgreSQL's
-  docs say which it is, and `verify` fails while a setting waits for a restart.
+  docs say which it is, and `verify` fails while a setting waits for a restart. To see it:
+  `ssh -F ssh_config pg-1 "runuser -u postgres -- psql -c 'show archive_timeout'"`
 - **A lower `max_connections`** (or another limit that a replica needs as high as its
   primary has it): first `tend apply ... --on primary`, then the same without `--on`. All
   at once, the replica does not start again.
@@ -56,7 +65,8 @@ ssh -F ssh_config pg-1 "runuser -u postgres -- touch /var/lib/postgresql/17/main
 ```
 
 Then set `primary = "pg-2"` and run the three commands from the top: `pg-1` follows
-`pg-2`, and so do other replicas. Writes stopped for 2 seconds in a test. Applications
+`pg-2`, and so do other replicas. On `pg-1`, the plan forgets the roles and the database:
+no data goes, since tend only leaves them to `pg-2` now. Writes stopped for 2 seconds in a test. Applications
 find the primary by themselves with all addresses and `target_session_attrs=read-write`.
 
 If the primary is lost, only promote: the replica that has the most

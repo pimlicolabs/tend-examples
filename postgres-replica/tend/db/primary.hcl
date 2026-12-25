@@ -1,7 +1,11 @@
-# What only the primary makes. Replicas get all but the slots with the data, so
-# when another machine becomes the primary, this one forgets it.
+# What only the primary makes. Replicas get the roles and the database with the
+# data, so when another machine becomes the primary, this one forgets them.
 
 provider "postgres" {}
+
+locals {
+  slots = local.is_primary ? join(" ", sort([for name in keys(fleet.groups.replica) : replace(name, "-", "_")])) : ""
+}
 
 postgres_role "replicator" {
   when        = local.is_primary
@@ -31,14 +35,15 @@ postgres_database "app" {
   lifecycle { on_remove = "forget" }
 }
 
-# One slot for each replica: the primary keeps the WAL that it has not got yet.
-# When a replica leaves the list, its slot goes. (An exec, since tend's postgres
-# provider has no type for a slot.)
-exec "slot" {
-  for_each   = local.is_primary ? { for name, h in fleet.groups.replica : replace(name, "-", "_") => name } : {}
-  user       = "postgres"
-  command    = "psql -v ON_ERROR_STOP=1 -c \"select pg_create_physical_replication_slot('${each.key}', true)\""
-  unless     = "psql -Atc \"select 1 from pg_replication_slots where slot_name = '${each.key}'\" | grep -q 1"
-  undo       = templatefile("drop-slot.sh.tmpl", { slot = each.key })
-  depends_on = [systemd_service.postgresql, postgres_role.replicator, exec.role]
+# One slot for each replica, so that the primary keeps the WAL which that one has
+# not got yet, and none on a replica. When a machine leaves the list, its slot goes.
+# (An exec, since tend's postgres provider has no type for a slot. It is one for all
+# slots, without an undo: tend would run that before exec.role has looked.)
+exec "slots" {
+  user         = "postgres"
+  command      = file("slots.sh")
+  env          = { SLOTS = local.slots }
+  unless       = "test \"$(psql -Atc \"select string_agg(slot_name, ' ' order by slot_name) from pg_replication_slots\")\" = '${local.slots}'"
+  irreversible = true
+  depends_on   = [systemd_service.postgresql, postgres_role.replicator, exec.role]
 }

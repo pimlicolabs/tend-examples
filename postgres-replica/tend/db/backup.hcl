@@ -54,5 +54,5 @@ exec "first_backup" {
   command      = "pgbackrest --stanza=main stanza-create && pgbackrest --stanza=main --type=full backup"
   unless       = "pgbackrest --stanza=main info --output=json | grep -q '\"backup\":\\[{'"
   irreversible = true
-  depends_on   = [exec.slot, file.pgbackrest, file.pgbackrest_key] # the replicas wait for the slots
+  depends_on   = [exec.slots, file.pgbackrest, file.pgbackrest_key] # the replicas wait for the slots
 }
