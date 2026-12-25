@@ -1,4 +1,4 @@
-# A backup every night with restic, encrypted, to the bucket that backups.tf makes.
+# A backup every night with restic, encrypted, to the bucket that terraform/backups.tf makes.
 
 file "restic" {
   path    = "/etc/nextcloud-restic.env"

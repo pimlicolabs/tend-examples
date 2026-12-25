@@ -47,7 +47,7 @@ resource "random_password" "restic" {
 
 resource "local_sensitive_file" "restic" {
   for_each             = digitalocean_spaces_key.backups
-  filename             = "${path.module}/secrets/restic-${each.key}.env"
+  filename             = "${path.module}/../secrets/restic-${each.key}.env"
   file_permission      = "0600"
   directory_permission = "0700"
   content              = <<-EOT

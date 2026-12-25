@@ -1,5 +1,5 @@
 # The apps and the users of this Nextcloud. After an edit:
-#   terraform apply && tend apply -f fleet.hcl --provider postgres=../bin/postgres
+#   terraform -chdir=terraform apply && tend apply -f fleet.hcl --provider postgres=../bin/postgres
 # Its version is in tend/cloud/nextcloud.hcl.
 
 # Which apps are on and off. An app that is in neither list stays as it is. One that
@@ -10,8 +10,9 @@ apps = {
 }
 
 # Examples: put your own here. The group "admin" makes an administrator, and the user
-# "admin" is one anyway. Everybody here gets an account, with a first password in secrets/users/<name>. Who
-# leaves the list can no longer log in, and their files stay: see the README.
+# "admin" is one anyway. Everybody here gets an account, with a first password in
+# secrets/users/<name>. Who leaves the list can no longer log in, and their files stay:
+# see the README.
 users = {
   alice = { name = "Alice Example", groups = ["family"] }
   bob   = { name = "Bob Example", groups = ["family"] }

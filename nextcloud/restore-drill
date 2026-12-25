@@ -4,37 +4,42 @@
 # to the real one. Then it deletes the machine. The real one is not touched, and the
 # drill's key for the bucket can only read.
 #   ./restore-drill          all of it
-#   ./restore-drill --keep   leave the machine there, to look around. The next
-#                            "terraform apply" deletes it.
+#   ./restore-drill --keep   leave the machine there, to look around
 cd "$(dirname "$0")" || exit 1
 set -euo pipefail
 
-tend_() { tend "$@" --provider postgres=../bin/postgres; }
-end() {
-  echo "== deleting the machine"
-  terraform apply -auto-approve -input=false >/dev/null
-}
+drill() { terraform -chdir=terraform/drill "$@"; }
+destroy="terraform -chdir=terraform/drill destroy"
 
-# It runs terraform itself, and must not apply an edit that nobody has looked at.
-terraform plan -detailed-exitcode -input=false >/dev/null || {
-  echo "Terraform has something else to do: run terraform apply, then this again."
+drill init -input=false >/dev/null
+# On a machine that is there already, nothing would be restored.
+[ -z "$(drill state list 2>/dev/null)" ] || {
+  echo "The machine of another drill is still there. Delete it first: $destroy"
   exit 1
 }
 
+end() {
+  echo "== deleting the machine"
+  drill destroy -auto-approve -input=false >/dev/null
+}
+if [ "${1:-}" = --keep ]; then
+  trap 'echo "The machine stays, and costs money: ssh -F drill.ssh_config drill. To delete it: $destroy"' EXIT
+else
+  trap end EXIT
+fi
+
 echo "== a new machine"
-[ "${1:-}" = --keep ] || trap end EXIT
-terraform apply -auto-approve -input=false -var drill=true >/dev/null
+drill apply -auto-approve -input=false >/dev/null
 
 echo "== Nextcloud from the latest backup"
 start=$SECONDS
-tend_ apply -y -f fleet.hcl --on drill | tail -n 3
+tend apply -y -f fleet.hcl --on drill --provider postgres=../bin/postgres | tail -n 3
 echo "tend took $((SECONDS - start)) s"
 
 echo "== is it the same Nextcloud?"
-echo "the backup is of $(ssh -F ssh_config drill date -Isec -ur /srv/nextcloud/dump/nextcloud.pgdump)"
-domain=$(jq -r .machines.drill.domain nextcloud.json)
+echo "the backup is of $(ssh -F drill.ssh_config drill date -Isec -ur /srv/nextcloud/dump/nextcloud.pgdump)"
 proof=$(curl -sSf -m 20 -K <(printf 'user = "verify:%s"' "$(cat secrets/users/verify)") \
-  "https://$domain/remote.php/dav/files/verify/proof.txt") || {
+  "https://$(jq -r .domain drill.json)/remote.php/dav/files/verify/proof.txt") || {
   echo "FAIL  proof.txt is not in the backup. ./verify uploads it. Then make a new backup:"
   echo "      ssh -F ssh_config cloud systemctl start nextcloud-backup"
   exit 1

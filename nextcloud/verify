@@ -6,8 +6,10 @@
 cd "$(dirname "$0")" || exit 1
 
 machine=${1:-cloud}
-domain=$(jq -re --arg m "$machine" '.machines[$m].domain' nextcloud.json) || exit 1
-address=$(sed -n "/^Host $machine\$/,/^\$/s/^ *HostName //p" ssh_config)
+json=nextcloud.json ssh_config=ssh_config
+[ "$machine" = cloud ] || json=$machine.json ssh_config=$machine.ssh_config
+domain=$(jq -re .domain "$json") || exit 1
+address=$(sed -n 's/^ *HostName //p' "$ssh_config")
 version=$(sed -n 's/^ *version = "\(.*\)"$/\1/p' tend/cloud/nextcloud.hcl)
 user=verify # an account for nothing else
 dav="https://$domain/remote.php/dav/files/$user"
@@ -24,7 +26,7 @@ check() { # check <text> <command...>
     else echo "FAIL  $text${output:+: ${output:0:600}}"; fi
   } >"$results/$checks" &
 }
-on_host() { ssh -F ssh_config "$machine" "$@"; }
+on_host() { ssh -F "$ssh_config" "$machine" "$@"; }
 curl_() { curl -sS -m 20 "$@"; }
 as_user() { curl_ -f -K <(printf 'user = "%s:%s"' "$user" "$(cat "secrets/users/$user")") "$@"; }
 

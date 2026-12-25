@@ -37,43 +37,45 @@ resource "random_password" "user" {
 
 resource "local_sensitive_file" "user" {
   for_each             = random_password.user
-  filename             = "${path.module}/secrets/users/${each.key}"
+  filename             = "${path.module}/../secrets/users/${each.key}"
   content              = each.value.result
   file_permission      = "0600"
   directory_permission = "0700"
 }
 
 locals {
-  addresses = { for name, droplet in digitalocean_droplet.machine : name => droplet.ipv4_address }
-  domains = {
-    for name, address in local.addresses : name => name == "cloud" && var.domain != null ? var.domain : "${address}.sslip.io"
-  }
+  address = digitalocean_droplet.cloud.ipv4_address
+  domain  = var.domain != null ? var.domain : "${local.address}.sslip.io"
 }
 
-# What fleet.hcl reads.
+# What fleet.hcl reads. The drill is for drill/, which makes a machine like this one.
 resource "local_file" "nextcloud" {
-  filename        = "${path.module}/nextcloud.json"
+  filename        = "${path.module}/../nextcloud.json"
   file_permission = "0444" # generated
   content = jsonencode({
-    machines = { for name, address in local.addresses : name => { domain = local.domains[name], volume = digitalocean_volume.data[name].name } }
-    apps     = var.apps
-    users    = var.users
+    domain = local.domain
+    volume = digitalocean_volume.data.name
+    apps   = var.apps
+    users  = var.users
+    drill  = { region = var.region, size = var.size, data_gb = var.data_gb, ssh_key = var.ssh_key }
   })
 }
 
 resource "local_file" "ssh_config" {
-  filename        = "${path.module}/ssh_config"
+  filename        = "${path.module}/../ssh_config"
   file_permission = "0444" # generated
   content = templatefile("${path.module}/templates/ssh_config.tftpl", {
-    ssh_key  = var.ssh_key
-    machines = { for name, droplet in digitalocean_droplet.machine : name => { id = droplet.id, ip = droplet.ipv4_address } }
+    name    = "cloud"
+    id      = digitalocean_droplet.cloud.id
+    ip      = local.address
+    ssh_key = var.ssh_key
   })
 }
 
 output "address" {
-  value = local.addresses["cloud"]
+  value = local.address
 }
 
 output "url" {
-  value = "https://${local.domains["cloud"]}/"
+  value = "https://${local.domain}/"
 }
