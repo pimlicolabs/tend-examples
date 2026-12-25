@@ -3,8 +3,8 @@
 locals {
   # An upgrade is an edit here. The checksum is in the release's sha256sums.txt.
   node_exporter = {
-    version = "1.13.0"
-    sha256  = "f6a6c72ee04fd6537efede3900ea45385eeade513c99de60d607d4b1611f8e6e"
+    version = "1.13.1"
+    sha256  = "5c00c5234f1ee45900b25539a5a0ab82146a098c15c16a4ec3bc855b597a6477"
   }
 }
 
