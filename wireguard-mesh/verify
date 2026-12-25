@@ -1,0 +1,79 @@
+#!/bin/bash
+# Checks the mesh from every node, from a client on this machine, and from
+# outside. Prints a line per check and exits 1 if one failed.
+cd "$(dirname "$0")" || exit 1
+
+nodes=$(terraform output -json nodes) || exit 1
+peers=$(jq -r 'to_entries[] | "\(.key)=\(.value.mesh_ip)"' <<<"$nodes") # name=mesh address
+db=$(jq -r '[to_entries[] | select(.value.groups | index("db")) | .key][0]' <<<"$nodes")
+
+# This part runs on a member: verify <own name> <own address> <interface> <db node> <peers...>
+member=$(cat <<'MEMBER'
+me=$1 address=$2 interface=$3 db=$4; shift 4
+check() { # check <text> <command...>: up to 10 tries
+  local text=$1; shift
+  for _ in {1..10}; do "$@" 2>/dev/null && { echo "ok    $me: $text"; return; }; sleep 1; done
+  echo "FAIL  $me: $text"
+}
+handshake() {
+  local key at
+  key=$(wg show "$interface" allowed-ips | awk -v ip="$1/32" '$2 == ip { print $1 }')
+  at=$(wg show "$interface" latest-handshakes | awk -v key="$key" '$1 == key { print $2 }')
+  [ $(($(date +%s) - ${at:-0})) -lt 180 ]
+}
+ping_() { ip route get "$2" | grep -q "dev $interface " && ping -c 1 -W 2 -M do -s 1392 "$1.mesh" >/dev/null; }
+http() { [ "$(curl -sf -m 5 "http://$1.mesh:8080/")" = "hello from $1" ]; }
+sql() { [ "$(PGCONNECT_TIMEOUT=5 psql -h "$db.mesh" -U mesh -d mesh -XtAc 'select host(inet_client_addr())')" = "$address" ]; }
+
+for peer in "$@"; do
+  name=${peer%=*} ip=${peer#*=}
+  check "http from $name" http "$name"
+  [ "$name" = "$me" ] && continue
+  check "ping $name through $interface, full size" ping_ "$name" "$ip"
+  check "handshake with $name" handshake "$ip"
+done
+check "postgresql on $db sees $address" sql
+echo "done  $me"
+MEMBER
+)
+
+all() {
+  for peer in $peers; do
+    name=${peer%=*}
+    # shellcheck disable=SC2086 # the peers are words
+    ssh -F ssh_config "$name" bash -s -- "$name" "${peer#*=}" wg0 "$db" $peers <<<"$member" 2>&1
+  done
+
+  # A client: a container on this machine that uses secrets/standin.conf.
+  docker build -q -t mesh-standin - >/dev/null <<'IMAGE'
+FROM ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends wireguard-tools iproute2 iputils-ping curl postgresql-client
+IMAGE
+  docker rm -f mesh-standin >/dev/null 2>&1
+  # shellcheck disable=SC2046
+  docker run -d --name mesh-standin --cap-add NET_ADMIN $(for peer in $peers; do echo "--add-host ${peer/=/.mesh:}"; done) \
+    mesh-standin sleep infinity >/dev/null 2>&1
+  docker exec -i mesh-standin sh -c 'umask 077; cat >/etc/wireguard/standin.conf; wg-quick up standin 2>/dev/null' <secrets/standin.conf
+  address=$(sed -n 's|^Address = \(.*\)/32$|\1|p' secrets/standin.conf)
+  # shellcheck disable=SC2086
+  docker exec -i mesh-standin bash -s -- standin "$address" standin "$db" $peers <<<"$member" 2>&1
+  docker rm -f mesh-standin >/dev/null 2>&1
+
+  # Outside: this machine is no member. No answer at all (124) is the cloud firewall.
+  while read -r name ip; do
+    timeout 5 bash -c "</dev/tcp/$ip/22" 2>/dev/null && echo "ok    outside: ssh on $name ($ip) answers" || echo "FAIL  outside: no ssh on $name ($ip)"
+    for port in 8080 5432; do
+      timeout 3 bash -c "</dev/tcp/$ip/$port" 2>/dev/null
+      [ $? = 124 ] && echo "ok    outside: $port on $name ($ip) is filtered" || echo "FAIL  outside: $port on $name ($ip) is open or refused, not filtered"
+    done
+  done < <(jq -r 'to_entries[] | "\(.key) \(.value.ip)"' <<<"$nodes")
+  echo "done  outside"
+}
+
+log=$(mktemp); trap 'rm -f "$log"' EXIT
+all | tee "$log"
+
+# Every node, the client and the outside must have got to their end.
+fails=$(grep -c '^FAIL' "$log"); ran=$(grep -c '^done' "$log"); want=$(($(wc -w <<<"$peers") + 2))
+echo "$(grep -c '^ok' "$log") ok, $fails failed, $ran of $want places ran"
+[ "$fails" = 0 ] && [ "$ran" = "$want" ]

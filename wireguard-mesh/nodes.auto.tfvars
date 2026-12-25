@@ -1,0 +1,19 @@
+# The machines and the clients of the mesh. After an edit:
+#   terraform apply && bin/tend apply -f fleet.hcl
+#
+# A number is the last part of the mesh address: 1 is 10.77.0.1. It is unique
+# over both lists and stays with its machine: never renumber, only add or remove.
+
+nodes = {
+  mesh-1 = { number = 1, groups = ["db"] }
+  mesh-2 = { number = 2 }
+  mesh-3 = { number = 3 }
+  mesh-4 = { number = 4, region = "ams3" }
+  mesh-5 = { number = 5, region = "sfo3" }
+}
+
+# Each gets a WireGuard config in secrets/<name>.conf. One config is one device.
+clients = {
+  laptop  = 200
+  standin = 201 # the container that ./verify starts on this machine
+}

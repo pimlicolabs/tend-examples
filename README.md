@@ -1,0 +1,36 @@
+# tend examples
+
+Whole setups on real machines, configured with [tend](https://github.com/pimlicolabs/tendctl).
+Each directory is one example: Terraform makes the machines at DigitalOcean, tend
+configures them, and a `verify` script checks the result from outside.
+
+| Example | What it sets up |
+|---|---|
+| [wireguard-mesh](wireguard-mesh/) | Droplets in a WireGuard full mesh that a laptop can join, with a test page on every node and PostgreSQL on one |
+
+## Running one
+
+Every example needs a DigitalOcean token in `DIGITALOCEAN_TOKEN`, Terraform, and
+tend on your `PATH`. Its README has the commands; they are always these three:
+
+```sh
+terraform init && terraform apply   # the machines
+tend apply -f fleet.hcl             # what runs on them
+./verify                            # does it work?
+```
+
+`terraform destroy` in the example's directory ends it. The machines cost money
+until then.
+
+## The tend they need
+
+The examples use features that are in tend's main branch and in no release yet
+(after v0.3.0). Build it from a checkout of tendctl:
+
+```sh
+./build-tend ~/src/tendctl postgres   # tend and the postgres provider, into bin/
+export PATH="$PWD/bin:$PATH"
+```
+
+An example that uses a provider says so, and takes it as
+`--provider postgres=../bin/postgres`.

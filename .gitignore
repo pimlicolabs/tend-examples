@@ -1,0 +1,7 @@
+# Builds of tend and its providers: see README.md
+/bin/
+# Made by Terraform and ssh in each example. The state and secrets/ hold private keys.
+.terraform/
+*.tfstate*
+secrets/
+known_hosts*

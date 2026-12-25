@@ -1,0 +1,9 @@
+# Made by Terraform and ssh. The state and secrets/ hold private keys.
+/.terraform/
+*.tfstate*
+/mesh.json
+/ssh_config
+/secrets/
+/known_hosts*
+# The tend binary
+/bin/

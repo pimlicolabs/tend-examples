@@ -1,0 +1,13 @@
+# Made by Terraform. Import it again after a node was added or replaced.
+[Interface]
+PrivateKey = ${private_key}
+Address = ${mesh_ip}/32
+%{ for name, node in nodes ~}
+
+# ${name}
+[Peer]
+PublicKey = ${node.public_key}
+Endpoint = ${node.ip}:51820
+AllowedIPs = ${node.mesh_ip}/32
+PersistentKeepalive = 25
+%{ endfor ~}
