@@ -27,7 +27,8 @@ may-start() {
   done
 }
 
-# RELEASE is the one that fleet.hcl names. The file at k3s goes by its checksum alone.
+# RELEASE is the one that fleet.hcl names. When only one of k3s_version and k3s_sha256
+# was changed there, the download fails before this: here is a second look.
 ready() {
   if [ -n "$RELEASE" ] && [[ "$(k3s --version)" != "k3s version $RELEASE "* ]]; then
     echo "k3s is not $RELEASE: k3s_sha256 in fleet.hcl is that of another release" >&2
