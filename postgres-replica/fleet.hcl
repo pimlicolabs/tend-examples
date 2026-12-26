@@ -9,8 +9,8 @@ group "all" {
   config = ["./tend/base", "./tend/db"]
   vars = {
     backups = local.pg.backups
-    # Each value is marked, and not the object: tend would then take the names of
-    # the hosts for sensitive too, and refuse them in a for_each.
+    # Each value is marked, and not the object: tend hides the keys of a
+    # sensitive object too, and "id" and "secret" say nothing.
     backup_key = { for k, v in jsondecode(file("secrets/backup-write.json")) : k => sensitive(v) }
     vpc_cidr   = local.pg.vpc_cidr
     primary_ip = local.pg.machines[local.pg.primary].private_ip
