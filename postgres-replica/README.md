@@ -35,11 +35,12 @@ droplets cost about $0.40 a day, and Spaces $5 a month once the account has a bu
 - An application in the VPC uses the database and role `app` on port 5432. The password
   is in `secrets/app.password`. By hand: `ssh -F ssh_config pg-1`.
 - The end. The first command deletes the backups too, the second the passwords, which are
-  in the state and in `secrets/`: until then, keep them private.
+  in the state and in `secrets/`: until then, keep them private. Without its state,
+  Terraform finds nothing to destroy, so the second waits for the first to succeed.
 
   ```sh
-  terraform -chdir=terraform destroy
-  rm -rf secrets known_hosts terraform/{,drill/}terraform.tfstate{,.backup}
+  terraform -chdir=terraform destroy &&
+    rm -rf secrets known_hosts terraform/{,drill/}terraform.tfstate{,.backup}
   ```
 
 ## Changes
