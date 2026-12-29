@@ -94,6 +94,7 @@ file "dashboard" {
 
 systemd_service "grafana" {
   name         = "grafana-server"
+  running      = true
   restarted_by = [file.grafana_ini, file.grafana_datasource, file.grafana_dashboards]
   depends_on   = [sysctl.nonlocal_bind, file.dashboard, file.grafana_password]
 }

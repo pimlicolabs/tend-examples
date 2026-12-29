@@ -23,6 +23,7 @@ file_block "pg_hba" {
 # restarts it in that same apply, since it changed a file for it.
 systemd_service "postgresql" {
   name         = "postgresql@16-main"
+  running      = true
   restarted_by = file.pg_conf      # listen_addresses needs a restart
   reloaded_by  = file_block.pg_hba # pg_hba.conf is read on a reload
   depends_on   = sysctl.nonlocal_bind

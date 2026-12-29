@@ -38,6 +38,7 @@ directory "data" {
 
 systemd_service "postgresql" {
   name       = "postgresql@16-main"
+  running    = true
   depends_on = apt_package.all
 }
 
@@ -68,6 +69,7 @@ file_block "redis" {
 
 systemd_service "redis" {
   name         = "redis-server"
+  running      = true
   restarted_by = file_block.redis
 }
 
