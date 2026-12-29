@@ -7,16 +7,16 @@ variable "private_ip" { type = string } # read by the other nodes
 variable "first" { type = bool }        # read by the other nodes
 
 locals {
-  first_ip  = [for server in fleet.groups.servers : server.vars.private_ip if server.vars.first][0]
+  first_ip  = one([for server in fleet.groups.servers : server.vars.private_ip if server.vars.first])
   other_ips = [for server in fleet.groups.servers : server.vars.private_ip if !server.vars.first]
 
   # The interface of the VPC. By itself, flannel takes the public one, and sends what
   # pods say to each other over the internet in clear.
-  interface = [for name, interface in host.interfaces : name if contains(interface.ipv4, var.private_ip)][0]
+  interface = one([for name, interface in host.interfaces : name if contains(interface.ipv4, var.private_ip)])
 }
 
 download "k3s" {
-  url    = "https://github.com/k3s-io/k3s/releases/download/${replace(var.k3s_version, "+", "%2B")}/k3s"
+  url    = "https://github.com/k3s-io/k3s/releases/download/${urlencode(var.k3s_version)}/k3s"
   sha256 = var.k3s_sha256
   path   = "/usr/local/bin/k3s"
   mode   = "0755"

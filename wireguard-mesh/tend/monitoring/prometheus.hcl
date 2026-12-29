@@ -12,12 +12,26 @@ directory "prometheus" {
   path = "/etc/prometheus"
 }
 
+locals {
+  # What Prometheus asks: each job's nodes, and the port that answers on them.
+  jobs = {
+    node       = { nodes = fleet.hosts, port = 9100 }
+    postgres   = { nodes = fleet.groups.db, port = 9187 }
+    prometheus = { nodes = fleet.groups.monitoring, port = 9090 }
+  }
+}
+
 file "prometheus" {
   path = "${directory.prometheus.path}/prometheus.yml"
-  content = templatefile("prometheus.yml.tmpl", {
-    nodes      = fleet.hosts
-    databases  = fleet.groups.db
-    monitoring = fleet.groups.monitoring
+  content = yamlencode({
+    global = { scrape_interval = "15s" }
+    scrape_configs = [for job, on in local.jobs : {
+      job_name = job
+      static_configs = [for name, node in on.nodes : {
+        targets = ["${node.vars.mesh_ip}:${on.port}"]
+        labels  = { instance = name } # the node's name in place of its address
+      }]
+    }]
   })
   validate = "${module.prometheus.path}/promtool check config %s"
 }

@@ -36,13 +36,13 @@ until then.
 
 ## The tend they need
 
-tend v0.4.0 or later, on your `PATH`. The examples that use PostgreSQL also need
-tend's `postgres` provider, which releases do not include yet. Build both from a
-checkout of tendctl at the version you want; a provider only works with the tend
-of the same version:
+tend on your `PATH`, newer than v0.4.0: the configs use functions that came after it.
+The examples that use PostgreSQL also need tend's `postgres` provider, which releases
+do not include yet. Build both from a checkout of tendctl at the version you want; a
+provider only works with the tend of the same version:
 
 ```sh
-git -C ~/src/tendctl checkout v0.4.0
+git -C ~/src/tendctl checkout main
 ./build-tend ~/src/tendctl postgres   # tend and the postgres provider, into bin/
 export PATH="$PWD/bin:$PATH"
 ```
