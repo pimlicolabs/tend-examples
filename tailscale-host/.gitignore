@@ -1,0 +1,7 @@
+# Made by Terraform and ssh, but for secrets/authkey, which you put there.
+/terraform/.terraform/
+*.tfstate*
+/hosts.json
+/ssh_config
+/secrets/
+/known_hosts*

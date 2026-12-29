@@ -11,6 +11,7 @@ configures them, and a `verify` script checks the result from outside. In each,
 | [k3s-cluster](k3s-cluster/) | A Kubernetes cluster of three k3s servers with embedded etcd and two agents, upgraded node by node |
 | [postgres-replica](postgres-replica/) | PostgreSQL 17 with a streaming replica, backups to a Spaces bucket, and a drill that restores them to a new machine |
 | [nextcloud](nextcloud/) | Nextcloud on one server without Docker: nginx, PHP, PostgreSQL, Redis, a certificate, nightly backups to a bucket and a drill that restores them |
+| [tailscale-host](tailscale-host/) | A server that joins your Tailscale network by itself, with only ssh open to the internet |
 
 ## Running one
 

@@ -1,0 +1,74 @@
+#!/bin/bash
+# Checks each host from inside, from the internet, and over the tailnet if this machine is
+# in it. Prints a line per check and exits 1 if one failed.
+cd "$(dirname "$0")" || exit 1
+
+hosts=$(terraform -chdir=terraform output -json hosts | jq -r 'to_entries[] | "\(.key) \(.value)"') || exit 1
+version=$(sed -n 's/^ *version *= *"\(.*\)".*/\1/p' tend/host/tailscale.hcl)
+
+check() { # check <text> <command...>
+  local text=$1; shift
+  if "$@" >/dev/null 2>&1; then echo "ok    $text"; else echo "FAIL  $text"; fi
+}
+
+# These ask a host. The first one keeps what Tailscale says of itself there, for "says",
+# and tries for some seconds: right after an apply the host may still be connecting.
+# shellcheck disable=SC2029 # the arguments are for here
+on() { ssh -n -F ssh_config "$@"; }
+connected() {
+  for _ in {1..5}; do
+    status=$(on "$1" tailscale status --json --peers=false)
+    says '.BackendState == "Running" and .Self.Online' && return
+    sleep 1
+  done
+  return 1
+}
+says() { jq -e "$1" <<<"$status"; }
+listens() { # on its public addresses, only ssh and Tailscale
+  [ "$(on "$1" ss -lntuH | awk '$5 !~ /^(127\.|\[::1\]|100\.|\[fd7a:115c:a1e0:)/ { sub(/.*:/, "", $5); print $1 $5 }' | sort -u | xargs)" = "tcp22 udp41641" ]
+}
+
+# These ask from this machine.
+open() { timeout 5 bash -c "</dev/tcp/$1/$2"; }
+filtered() { timeout 3 bash -c "</dev/tcp/$1/$2"; [ $? = 124 ]; } # 124: no answer at all
+ssh_over_tailnet() { # for some seconds too: a new way through the tailnet takes a moment
+  for _ in {1..4}; do # nc hangs up when its input ends, so sleep keeps that open
+    [ "$(sleep 3 | timeout 5 tailscale nc "$1" 22 | head -c 4)" = SSH- ] && return
+  done
+  return 1
+}
+
+host() { # host <name> <public address>
+  local name=$1 ip=$2 status tailnet address
+  check "outside: ssh on $name ($ip) answers" open "$ip" 22 &
+  check "outside: port 80 on $name ($ip) is filtered" filtered "$ip" 80 &
+
+  check "$name: is connected to the tailnet" connected "$name"
+  check "$name: is called $name in it" says ".Self.DNSName | startswith(\"$name.\")"
+  check "$name: its login does not expire" says '.Self | .Online and .KeyExpiry == null'
+  check "$name: runs Tailscale $version" says ".Version | startswith(\"$version-\")"
+  check "$name: starts Tailscale at boot" on "$name" systemctl is-enabled tailscaled
+  check "$name: only ssh and Tailscale listen in public" listens "$name"
+
+  tailnet=$(jq -r .MagicDNSSuffix <<<"$status")
+  address=$(jq -r '.Self.TailscaleIPs[0]' <<<"$status")
+  if [ "$tailnet" = "$here" ]; then
+    check "tailnet: ssh on $name ($address) answers" ssh_over_tailnet "$address"
+  else
+    echo "skip  tailnet: this machine is not in the one of $name, ${tailnet:-which has none}"
+  fi
+  wait
+}
+
+# All hosts at once.
+all() {
+  while read -r name ip; do host "$name" "$ip" & done <<<"$hosts"
+  wait
+}
+
+here=$(tailscale status --json --peers=false 2>/dev/null | jq -r .MagicDNSSuffix)
+log=$(all | sort -k1,1 -k2)
+echo "$log"
+fails=$(grep -c '^FAIL' <<<"$log")
+echo "$(grep -c '^ok' <<<"$log") ok, $fails failed"
+[ "$fails" = 0 ]
