@@ -7,7 +7,7 @@ shift
 bin=$(cd "$(dirname "$0")" && pwd)/bin
 mkdir -p "$bin"
 cd "$src"
-go build -o "$bin/tend" ./cmd/tend
+go build -ldflags "-X main.version=$(git describe --tags --always)" -o "$bin/tend" ./cmd/tend
 for provider in "$@"; do
   scripts/build-provider "$provider" "$bin/$provider"
 done

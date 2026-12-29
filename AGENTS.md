@@ -11,7 +11,8 @@ The top of an example shows what belongs to whom, and nothing else:
 ```text
 README.md       what it sets up, the commands, the things to know
 fleet.hcl       tend: which hosts there are and what runs where, written by hand
-tend/           tend: one config directory per group
+tend/           tend: a config directory per group that has something of its own,
+                and modules/ for what several of them share
 terraform/      Terraform: the machines, the secrets, and the list of machines
 verify          checks the result from outside
 restore-drill   only where the example keeps backups
