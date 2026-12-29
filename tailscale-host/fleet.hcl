@@ -2,7 +2,7 @@
 # terraform/hosts.auto.tfvars. Every host gets the same: Tailscale.
 
 group "all" {
-  config      = ["./tend/host"]
+  config      = ["./tend"]
   ssh_options = ["-F", "ssh_config"]
 }
 

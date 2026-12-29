@@ -2,7 +2,7 @@
 
 file "restic" {
   path    = "/etc/nextcloud-restic.env"
-  content = sensitive(file("../../secrets/restic-${fleet.host.name}.env"))
+  content = sensitive(file("../secrets/restic-${fleet.host.name}.env"))
   mode    = "0600"
 }
 

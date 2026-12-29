@@ -21,7 +21,7 @@ systemd_service "tailscaled" {
 # The key that lets the host into your tailnet. It is needed for the login only.
 file "authkey" {
   path    = "/etc/tailscale-authkey"
-  content = sensitive(file("../../secrets/authkey"))
+  content = sensitive(file("../secrets/authkey"))
   mode    = "0600"
 }
 

@@ -16,7 +16,7 @@ exec "user" {
     ACCOUNT = each.key
     NAME    = each.value.name
     WANTED  = jsonencode(sort(tolist(each.value.groups)))
-    OC_PASS = sensitive(trimspace(file("../../secrets/users/${each.key}")))
+    OC_PASS = sensitive(trimspace(file("../secrets/users/${each.key}")))
   }
 
   lifecycle { on_remove = "delete" } # run undo also for an account from a backup

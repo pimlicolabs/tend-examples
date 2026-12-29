@@ -1,9 +1,9 @@
 # The apps and the users of this Nextcloud. After an edit:
 #   terraform -chdir=terraform apply && tend apply -f fleet.hcl --provider postgres=../bin/postgres
-# Its version is in tend/cloud/nextcloud.hcl.
+# Its version is in tend/nextcloud.hcl.
 
 # Which apps are on and off. An app that is in neither list stays as it is. One that
-# does not come with Nextcloud needs its release in tend/cloud/apps.hcl too.
+# does not come with Nextcloud needs its release in tend/apps.hcl too.
 apps = {
   on  = ["admin_audit", "calendar", "contacts", "weather_status"]
   off = ["app_api", "firstrunwizard", "survey_client", "files_external"]

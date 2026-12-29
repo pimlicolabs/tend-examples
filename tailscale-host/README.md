@@ -7,7 +7,7 @@ reaches only ssh. One droplet as it is, and as many as you put in the list.
 - `terraform/`, Terraform's: the machine and its firewall, and `hosts.auto.tfvars`, the list
   of hosts. It writes `hosts.json` and `ssh_config`.
 - `fleet.hcl`, tend's: which hosts there are. It reads `hosts.json`.
-- `tend/host/tailscale.hcl`, tend's: the package, the service and the login.
+- `tend/tailscale.hcl`, tend's: the package, the service and the login.
 - `verify`, a script: is the host in the tailnet, and closed from outside?
 
 ## First time
@@ -54,7 +54,7 @@ where it stays as offline.
   `secrets/authkey` if you need to: hosts that are in the tailnet stay there.
 - **Replace a host**: first remove the old one from the list of machines. Otherwise the new
   one is called `host-1-1`, and `verify` says so. It needs a key that works, as above.
-- **Upgrade Tailscale**: set `version` in `tend/host/tailscale.hcl`. The host stays logged
+- **Upgrade Tailscale**: set `version` in `tend/tailscale.hcl`. The host stays logged
   in, and connections through the tailnet pause while Tailscale restarts.
 
 ## Good to know

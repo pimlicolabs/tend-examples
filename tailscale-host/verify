@@ -4,7 +4,7 @@
 cd "$(dirname "$0")" || exit 1
 
 hosts=$(terraform -chdir=terraform output -json hosts | jq -r 'to_entries[] | "\(.key) \(.value)"') || exit 1
-version=$(sed -n 's/^ *version *= *"\(.*\)".*/\1/p' tend/host/tailscale.hcl)
+version=$(sed -n 's/^ *version *= *"\(.*\)".*/\1/p' tend/tailscale.hcl)
 
 check() { # check <text> <command...>
   local text=$1; shift

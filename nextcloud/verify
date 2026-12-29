@@ -10,7 +10,7 @@ json=nextcloud.json ssh_config=ssh_config
 [ "$machine" = cloud ] || json=$machine.json ssh_config=$machine.ssh_config
 domain=$(jq -re .domain "$json") || exit 1
 address=$(sed -n 's/^ *HostName //p' "$ssh_config")
-version=$(sed -n 's/^ *version = "\(.*\)"$/\1/p' tend/cloud/nextcloud.hcl)
+version=$(sed -n 's/^ *version = "\(.*\)"$/\1/p' tend/nextcloud.hcl)
 user=verify # an account for nothing else
 dav="https://$domain/remote.php/dav/files/$user"
 

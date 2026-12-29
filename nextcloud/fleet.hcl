@@ -6,7 +6,7 @@ locals {
 }
 
 group "all" {
-  config = ["./tend/cloud"]
+  config = ["./tend"]
   vars = {
     apps  = local.cloud.apps
     users = local.cloud.users

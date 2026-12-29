@@ -39,10 +39,10 @@ their new config.
 | What | Where |
 |---|---|
 | Users, their groups, which apps are on and off | `terraform/cloud.auto.tfvars` |
-| Nextcloud's settings | `tend/cloud/settings.config.php.tmpl` |
-| Settings of apps, and the releases of calendar and contacts | `tend/cloud/apps.hcl` |
-| PHP and nginx | `tend/cloud/php.ini`, `php-fpm.conf`, `nginx.conf.tmpl` |
-| The version of Nextcloud | `tend/cloud/nextcloud.hcl` |
+| Nextcloud's settings | `tend/settings.config.php.tmpl` |
+| Settings of apps, and the releases of calendar and contacts | `tend/apps.hcl` |
+| PHP and nginx | `tend/php.ini`, `php-fpm.conf`, `nginx.conf.tmpl` |
+| The version of Nextcloud | `tend/nextcloud.hcl` |
 
 - **An upgrade** is a new version, or the URL of an app's new release, and its checksum. For
   Nextcloud, tend turns maintenance mode on, makes a backup, replaces the code and runs
