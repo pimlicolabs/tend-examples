@@ -1,5 +1,5 @@
-# The accounts. tend makes them and keeps their groups. A password is only the first
-# one: tend never changes it again.
+# The accounts. tend makes them and keeps their groups. The name and the password are only
+# the first ones: users change them in the browser, and tend never does.
 
 variable "users" { type = map(object({ name = string, groups = set(string) })) }
 

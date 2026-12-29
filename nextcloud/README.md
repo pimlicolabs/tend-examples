@@ -20,7 +20,7 @@ alice and bob. Then:
 ```sh
 terraform -chdir=terraform init
 terraform -chdir=terraform apply                              # machine and bucket: 2 minutes
-tend apply -f fleet.hcl --provider postgres=../bin/postgres   # Nextcloud: 4 minutes
+tend apply -f fleet.hcl --provider postgres=../bin/postgres   # Nextcloud: 3 to 4 minutes
 ./verify                                                      # does it work?
 ```
 
@@ -31,9 +31,10 @@ beside `ssh_key`, and point its A record at the droplet before the `tend apply`.
 
 ## Changing it
 
-After an edit, run the same commands without `init`; `tend plan` only shows what would happen.
-An edit in `terraform/` reaches tend through Terraform's `apply`. Most changes take 20 seconds,
-and nobody notices: nginx and PHP reload, once tend has tested their new config.
+After an edit, run the same commands without `init`: an edit in `terraform/` reaches tend
+through Terraform's `apply`. `tend plan` in place of `tend apply` only shows what would happen.
+Most changes take 20 seconds, and nobody notices: nginx and PHP reload, once tend has tested
+their new config.
 
 | What | Where |
 |---|---|
@@ -43,13 +44,16 @@ and nobody notices: nginx and PHP reload, once tend has tested their new config.
 | PHP and nginx | `tend/cloud/php.ini`, `php-fpm.conf`, `nginx.conf.tmpl` |
 | The version of Nextcloud | `tend/cloud/nextcloud.hcl` |
 
-- **An upgrade** is a new version and its checksum. tend turns maintenance mode on, makes a
-  backup, replaces the code and runs `occ upgrade`: 2 minutes, one of them without the
-  site. It goes to newer versions only, and by one major version at a time.
+- **An upgrade** is a new version, or the URL of an app's new release, and its checksum. For
+  Nextcloud, tend turns maintenance mode on, makes a backup, replaces the code and runs
+  `occ upgrade`: the site is away for a minute, or one and a half for a major version. It goes
+  to newer versions only, and by one major version at a time. For an app it is 15 seconds,
+  without a backup.
 - **A user who leaves the list** can't log in any more, and what they shared is hidden, but
   their files stay. Back in the list, all of it is there again, with the old password. To
   delete the files too: `ssh -F ssh_config cloud occ user:delete <name>`.
-- **Passwords** in `secrets/users/` are the first ones. Users change theirs in the browser.
+- **Names, and the passwords** in `secrets/users/`, are the first ones: users change them in the
+  browser. On the machine, root can read these passwords in tend's state.
 - **Settings made in the browser** stay if tend's config does not name them. Apps can't be
   installed there.
 
@@ -57,7 +61,8 @@ and nobody notices: nginx and PHP reload, once tend has tested their new config.
 
 Every night after 00:30 UTC restic saves files, database and `config.php` to the bucket, in
 maintenance mode for some seconds, and keeps 7 days, 4 weekly and 6 monthly backups. One
-more, now: `ssh -F ssh_config cloud systemctl start nextcloud-backup`.
+more, now: `ssh -F ssh_config cloud systemctl start nextcloud-backup`. Nobody is told when one
+fails: `./verify` says so.
 
 `./restore-drill` proves in 6 minutes that they are good: it asks the second machine for the
 file that the first `./verify` uploaded, and deletes the machine again. On the first day, make

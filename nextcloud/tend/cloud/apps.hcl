@@ -4,7 +4,8 @@ variable "apps" { type = object({ on = set(string), off = set(string) }) }
 
 locals {
   # The apps that do not come with Nextcloud. An upgrade is an edit here. The release
-  # has to be for the version of Nextcloud: apps.nextcloud.com says which are.
+  # has to be for the version of Nextcloud: apps.nextcloud.com says which are. Before one
+  # leaves this list, turn it off in cloud.auto.tfvars and apply that.
   releases = {
     calendar = {
       url    = "https://github.com/nextcloud-releases/calendar/releases/download/v6.7.2/calendar-v6.7.2.tar.gz"
@@ -24,7 +25,7 @@ locals {
   }
 
   # Both in one: whether an app is on is its setting "enabled".
-  apps = { for app in concat(tolist(var.apps.on), tolist(var.apps.off), keys(local.app_settings)) : app => merge(
+  apps = { for app in toset(concat(tolist(var.apps.on), tolist(var.apps.off), keys(local.app_settings))) : app => merge(
     contains(var.apps.on, app) ? { enabled = "yes" } : {},
     contains(var.apps.off, app) ? { enabled = "no" } : {},
     lookup(local.app_settings, app, {}),

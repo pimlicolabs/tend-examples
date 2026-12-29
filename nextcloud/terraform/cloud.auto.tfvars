@@ -10,9 +10,9 @@ apps = {
 }
 
 # Examples: put your own here. The group "admin" makes an administrator, and the user
-# "admin" is one anyway. Everybody here gets an account, with a first password in
-# secrets/users/<name>. Who leaves the list can no longer log in, and their files stay:
-# see the README.
+# "admin" is one anyway. Everybody here gets an account, with this name and with the
+# password in secrets/users/<user>: later they change both in the browser. Who leaves the
+# list can no longer log in, and their files stay: see the README.
 users = {
   alice = { name = "Alice Example", groups = ["family"] }
   bob   = { name = "Bob Example", groups = ["family"] }

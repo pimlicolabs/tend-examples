@@ -22,11 +22,10 @@ file "php_fpm" {
   depends_on = apt_package.all
 }
 
-# A reload finishes the requests that run, and reads php.ini too.
+# A reload reads php.ini too, and new code of Nextcloud.
 systemd_service "php" {
   name        = "php${local.php}-fpm"
-  reloaded_by = [file.php_ini, file.php_fpm, archive.nextcloud, archive.app]
-  depends_on  = user.www_data
+  reloaded_by = [file.php_ini, file.php_fpm, user.www_data, archive.nextcloud, archive.app]
 }
 
 # Let's Encrypt asks nginx, on port 80, for a file in this directory. The first time

@@ -110,11 +110,13 @@ exec "install" {
   ]
 }
 
-# An upgrade, step 2, when the new code is there, also for a backup of an older version.
-# If it fails, maintenance mode stays on, and the next apply tries again.
+# An upgrade, step 2, when the new code is there: that of Nextcloud or of an app, also after
+# an older backup was restored. The site is away until this is done. If it fails, it stays
+# away, and the next apply tries again.
 exec "upgrade" {
-  unless       = local.is_upgraded
+  unless       = "! occ status --output json | grep -q '\"needsDbUpgrade\":true'"
   command      = "occ upgrade --no-interaction && occ maintenance:mode --off && rm -f /var/lib/nextcloud-upgrading"
+  triggered_by = [archive.nextcloud, archive.app]
   irreversible = true
   depends_on   = [exec.install, systemd_service.php]
 }
@@ -123,7 +125,7 @@ exec "upgrade" {
 # it can take long with much data. The site is up except for the last line, which turns
 # maintenance mode on for itself.
 exec "database" {
-  unless       = "true"
+  unless       = "true" # so it runs only for what triggers it
   command      = <<-EOT
     set -e
     occ db:add-missing-columns
