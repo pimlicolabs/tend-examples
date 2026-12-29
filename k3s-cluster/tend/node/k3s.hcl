@@ -1,5 +1,4 @@
-# k3s on a node of either role. file.config, its settings, is in ../server and
-# ../agent.
+# k3s on every node, server or agent. What only the servers have is in ../server.
 
 variable "k3s_version" { type = string }
 variable "k3s_sha256" { type = string }
@@ -8,7 +7,8 @@ variable "private_ip" { type = string } # read by the other nodes
 variable "first" { type = bool }        # read by the other nodes
 
 locals {
-  first_ip = [for server in fleet.groups.servers : server.vars.private_ip if server.vars.first][0]
+  first_ip  = [for server in fleet.groups.servers : server.vars.private_ip if server.vars.first][0]
+  other_ips = [for server in fleet.groups.servers : server.vars.private_ip if !server.vars.first]
 
   # The interface of the VPC. By itself, flannel takes the public one, and sends what
   # pods say to each other over the internet in clear.
@@ -22,6 +22,7 @@ download "k3s" {
   mode   = "0755"
 }
 
+# k3s reads /etc/rancher/k3s/config.yaml, and then every file in this directory.
 directory "config" {
   path = "/etc/rancher/k3s/config.yaml.d"
 }
@@ -30,6 +31,16 @@ file "token" {
   path       = "/etc/rancher/k3s/token"
   content    = sensitive(file("../../secrets/token"))
   mode       = "0600"
+  depends_on = directory.config
+}
+
+file "config" {
+  path       = "/etc/rancher/k3s/config.yaml"
+  content    = <<-EOT
+    token-file: ${file.token.path}
+    node-ip: ${var.private_ip}
+    flannel-iface: ${local.interface}
+  EOT
   depends_on = directory.config
 }
 

@@ -8,14 +8,12 @@ file "k3s_node" {
   content = file("k3s-node.sh")
 }
 
-# Before k3s starts for the first time.
+# Before k3s starts for the first time: the first server asks the others if there is a
+# cluster already, and every other node waits for the first server.
 exec "may_start" {
-  unless  = "k3s-node may-start"
-  command = "k3s-node may-start --wait"
-  env = {
-    JOIN   = var.first ? "" : local.first_ip
-    OTHERS = join(" ", [for name, server in fleet.groups.servers : server.vars.private_ip if name != fleet.host.name])
-  }
+  unless       = "k3s-node may-start"
+  command      = "k3s-node may-start --wait"
+  env          = var.first ? { OTHERS = join(" ", local.other_ips) } : { JOIN = local.first_ip }
   irreversible = true
   depends_on   = file.k3s_node
 }
@@ -25,7 +23,6 @@ exec "may_start" {
 exec "ready" {
   unless       = "k3s-node ready"
   command      = "k3s-node ready --wait"
-  env          = { RELEASE = var.k3s_version }
   triggered_by = systemd_service.k3s
   irreversible = true
   depends_on   = file.k3s_node

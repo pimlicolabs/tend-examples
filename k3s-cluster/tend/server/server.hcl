@@ -1,19 +1,16 @@
-# What the servers have beside k3s itself.
+# What the servers have beside what every node has, which is in ../node.
 
 # These settings must be the same on every server. Traefik and the service load
 # balancer stay out, to have room on small machines.
-file "config" {
-  path       = "/etc/rancher/k3s/config.yaml"
-  content    = <<-EOT
-    token-file: ${file.token.path}
-    node-ip: ${var.private_ip}
-    flannel-iface: ${local.interface}
+file "server_config" {
+  path     = "${directory.config.path}/server.yaml"
+  content  = <<-EOT
     disable:
       - traefik
       - servicelb
     etcd-snapshot-retention: 5
   EOT
-  depends_on = directory.config
+  triggers = systemd_service.k3s.restart
 }
 
 # For "ssh server-1 kubectl get nodes".

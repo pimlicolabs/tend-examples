@@ -1,6 +1,5 @@
 # What runs where in the cluster. The machines, their addresses and their roles are
-# in cluster.json, which Terraform writes from
-# terraform/nodes.auto.tfvars.
+# in cluster.json, which Terraform writes from terraform/nodes.auto.tfvars.
 
 locals {
   nodes = jsondecode(file("cluster.json")).nodes
@@ -19,13 +18,10 @@ group "all" {
 
 group "servers" {
   config = ["./tend/server"]
-  vars   = { role = "server" }
 }
 
-group "agents" {
-  config = ["./tend/agent"]
-  vars   = { role = "agent" }
-}
+# They have only what every node has. The name is for "--on agents".
+group "agents" {}
 
 # In this order, which --parallel 1 goes by: the server that starts the cluster,
 # the other servers, the agents. Kubernetes wants its servers upgraded first too.
@@ -36,8 +32,5 @@ hosts {
     [for name, node in local.nodes : name if node.role == "agent"],
   )
   groups = ["${local.nodes[each.key].role}s"]
-  vars = {
-    private_ip = local.nodes[each.key].private_ip
-    first      = local.nodes[each.key].first
-  }
+  vars   = local.nodes[each.key] # role, private_ip and first
 }

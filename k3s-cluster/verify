@@ -6,6 +6,7 @@ cd "$(dirname "$0")" || exit 1
 nodes=$(terraform -chdir=terraform output -json nodes | jq -r 'to_entries[] | "\(.key) \(.value.ip) \(.value.private_ip) \(.value.role)"') || exit 1
 names=$(cut -d' ' -f1 <<<"$nodes")
 servers=$(awk '$4 == "server" { print $1 }' <<<"$nodes")
+release=$(sed -n 's/^ *k3s_version *= *"\(.*\)".*/\1/p' fleet.hcl)
 
 result() { if [ "$1" = 0 ]; then echo "ok    $2"; else echo "FAIL  $2"; fi; }
 check() { # check <text> <command...>: up to 10 tries
@@ -17,7 +18,7 @@ check() { # check <text> <command...>: up to 10 tries
 on() { ssh -n -F ssh_config "$@"; }
 export -f result check on
 
-ready() { [ "$(on "$api" kubectl get node "$1" -o "'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}'")" = True ]; }
+ready() { [ "$(on "$api" kubectl get node "$1" -o "'jsonpath={.status.conditions[?(@.type==\"Ready\")].status} {.status.nodeInfo.kubeletVersion}'")" = "True $release" ]; }
 no_others() { [ "$(on "$api" kubectl get nodes -o "'jsonpath={.items[*].metadata.name}'" | tr ' ' '\n' | sort)" = "$(sort <<<"$names")" ]; }
 
 # flannel carries the traffic between pods, unencrypted. It must not take the public way.
@@ -51,7 +52,7 @@ ssh_answers() {
 
 # Each check runs by itself, and all at once.
 all() {
-  for name in $names; do check "$name is Ready" ready "$name" & done
+  for name in $names; do check "$name is Ready and runs k3s $release" ready "$name" & done
   check "the cluster has no other nodes" no_others &
   for name in $servers; do
     check "etcd on $name is healthy" etcd_healthy "$name" &

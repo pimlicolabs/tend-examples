@@ -9,8 +9,8 @@ kubeconfig=/var/lib/rancher/k3s/agent/kubelet.kubeconfig # there once k3s has ru
 
 server_answers() { curl -ks -m 3 -o /dev/null "https://$1:6443/ping"; }
 
-# JOIN is the address of the first server, or empty on that server. OTHERS are the
-# addresses of the other servers.
+# JOIN is the address of the first server. That server has OTHERS instead, the addresses
+# of the other servers.
 may-start() {
   [ -e $kubeconfig ] && return
   if [ -n "$JOIN" ]; then
@@ -27,13 +27,7 @@ may-start() {
   done
 }
 
-# RELEASE is the one that fleet.hcl names. When only one of k3s_version and k3s_sha256
-# was changed there, the download fails before this: here is a second look.
 ready() {
-  if [ -n "$RELEASE" ] && [[ "$(k3s --version)" != "k3s version $RELEASE "* ]]; then
-    echo "k3s is not $RELEASE: k3s_sha256 in fleet.hcl is that of another release" >&2
-    exit 1
-  fi
   curl -sf -m 5 -o /dev/null http://127.0.0.1:10248/healthz && # the kubelet
     [ "$(k3s kubectl --kubeconfig $kubeconfig get node "$(hostname)" --request-timeout 5s \
       -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" = True ]
@@ -46,5 +40,8 @@ until [ $SECONDS -ge 300 ]; do
   sleep 2
   "$1" && exit
 done
-echo "$(hostname): not \"$1\" after 5 minutes. See: journalctl -u k3s" >&2
+{
+  echo "$(hostname): not \"$1\" after 5 minutes. The end of journalctl -u k3s:"
+  journalctl -u k3s -n 5 -o cat
+} >&2
 exit 1

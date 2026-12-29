@@ -4,11 +4,11 @@ A Kubernetes cluster at DigitalOcean: three [k3s](https://k3s.io) servers with e
 etcd and two agents, in a network of their own. It deploys nothing to Kubernetes, but
 for one small web server that shows that the cluster works.
 
-- `terraform/`: Terraform's. The machines, their network, the cluster's token, and
+- `terraform/`, Terraform's: the machines, their network, the cluster's token, and
   `nodes.auto.tfvars`, the list of nodes. It writes `cluster.json` and `ssh_config`.
-- `fleet.hcl`: tend's. Reads `cluster.json`, says what runs where and which k3s release.
-- `tend/`: tend's. The configs: `node/` for all hosts, `server/` and `agent/` for a role.
-- `verify`: neither's. A script that checks the result, from inside and outside.
+- `fleet.hcl`, tend's: what runs where, and which k3s release. It reads `cluster.json`.
+- `tend/`, tend's: `node/` is for every node, `server/` for the servers on top of that.
+- `verify`, a script: is the cluster well, and closed from outside?
 
 ## First time
 
@@ -25,18 +25,18 @@ The first time and after every edit:
 ```sh
 terraform -chdir=terraform apply        # droplets, network, token, cluster.json
 tend apply -f fleet.hcl --parallel 1    # k3s, one node after the other
-./verify                                # is it well, and closed from outside?
+./verify
 ```
 
 The first time takes about two minutes in Terraform, two in tend and a few seconds in
 `verify`. The five droplets cost about $3.20 a day. The end:
 `terraform -chdir=terraform destroy && rm -rf terraform/terraform.tfstate* known_hosts secrets`
 
-**Keep `--parallel 1`.** A changed release or setting restarts k3s. With it, tend waits
-until a node is Ready before it goes on to the next, servers first, and stops when one
-does not come back. Without it, all servers restart at once, and the API is away for
-some seconds. There is one exception: when all servers are down, leave it out. The first
-one can't start before a second does, and tend would wait for it forever.
+**Keep `--parallel 1`.** A changed release or setting restarts k3s. With it, tend goes
+from node to node, servers first, waits until each is Ready, and stops when one does not
+come back. Without it, all servers restart at once, and the API is away for some seconds.
+Leave it out only when all servers are down: the first can't start before a second does,
+and tend would wait for it forever.
 
 `kubectl` is on the servers: `ssh -F ssh_config server-1 kubectl get nodes`. The API is
 closed from outside. To use it with a `kubectl` on your machine, go through ssh:
@@ -50,32 +50,28 @@ KUBECONFIG=secrets/kubeconfig kubectl get nodes         # in another terminal
 ## Changes
 
 Each ends with the three commands above. Terraform also says that `cluster.json` and
-`ssh_config` "must be replaced": that is normal, read its droplet lines.
+`ssh_config` "must be replaced": that is normal, read its droplet lines. When k3s does not
+start, its log says why: `ssh -F ssh_config server-1 journalctl -u k3s -n 20`.
 
 - **Upgrade k3s**: set `k3s_version` and `k3s_sha256` in `fleet.hcl`, one minor version
-  at a time. Containers keep running while k3s restarts. For five nodes it took under
-  two minutes, and the web server missed no request.
-- **Change a setting**: `config.yaml` is in `server.hcl` and `agent.hcl`, under `tend/`.
+  at a time. Containers keep running while k3s restarts: for five nodes it took a minute
+  and a half, and the web server missed no request.
+- **Change a setting**: in `tend/node/k3s.hcl` for every node, in `tend/server/server.hcl`
+  for the servers.
 - **Add a node**: add its line to `terraform/nodes.auto.tfvars`. Add servers two at a
   time, since etcd wants an odd number.
-
-**Remove or replace a node**: tend moves no workloads, and the cluster keeps a node that
-is gone, and its etcd member, until you delete it. Do this for one node at a time, and
-run `kubectl` on a server that stays. For `server-1`:
-
-1. If the node has `first = true` in `nodes.auto.tfvars`, give that to another server. The
-   edit is enough for now.
-2. `ssh -F ssh_config server-2 kubectl drain server-1 --ignore-daemonsets --delete-emptydir-data`
-3. To replace it, `terraform -chdir=terraform apply -replace='digitalocean_droplet.node["server-1"]'`.
-   To remove it, delete its line, then `terraform -chdir=terraform apply`.
-4. `ssh -F ssh_config server-2 kubectl delete node server-1`. For a server, this also
-   takes it out of etcd.
-5. `tend apply -f fleet.hcl --parallel 1`, then `./verify`.
-
-When `first` moves, the plan changes `join.yaml` on every node, to `cluster-init: true`
-on the new first server. That restarts nothing and starts no new cluster: k3s reads it
-only to join. If you forget step 4, tend says that `k3s.service` failed on the new
-server: do it then, and apply again.
+- **Remove or replace a node**, one at a time. tend moves no workloads, and the cluster
+  keeps a node that is gone, and its etcd member, until you delete it. For `server-1`,
+  with `kubectl` on a server that stays:
+  1. If it has `first = true` in `nodes.auto.tfvars`, give that to another server. The
+     plan will change `join.yaml` on every node. That restarts nothing and starts no new
+     cluster: k3s reads it only to join.
+  2. `ssh -F ssh_config server-2 kubectl drain server-1 --ignore-daemonsets --delete-emptydir-data`
+  3. To replace it, `terraform -chdir=terraform apply -replace='digitalocean_droplet.node["server-1"]'`.
+     To remove it, delete its line, then `terraform -chdir=terraform apply`.
+  4. `ssh -F ssh_config server-2 kubectl delete node server-1`. If you forget this, the new
+     node can't join, and tend fails on it: do it then, and go on.
+  5. `tend apply -f fleet.hcl --parallel 1`, then `./verify`.
 
 ## Good to know
 
