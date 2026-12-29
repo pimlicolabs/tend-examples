@@ -2,7 +2,7 @@
 # can show the diff of this one.
 
 variable "backups" { type = object({ bucket = string, endpoint = string, region = string }) }
-variable "backup_key" { type = object({ id = string, secret = string }) } # sensitive values
+variable "backup_key" { type = object({ id = string, secret = string }) }
 
 file "pgbackrest" {
   path       = "/etc/pgbackrest.conf"

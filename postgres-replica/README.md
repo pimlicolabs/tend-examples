@@ -13,8 +13,8 @@ answers inside the VPC only.
 
 First, once:
 
-- Install Terraform 1.9 or newer and `jq`. Build tend and its postgres provider, as the
-  README one level up says; that takes Go.
+- Install Terraform 1.9 or newer and `jq`. The README one level up says how to get tend
+  and its postgres provider, which you build yourself, with Go.
 - Put a DigitalOcean token in `DIGITALOCEAN_TOKEN`. In `terraform/machines.auto.tfvars`,
   set `ssh_key` to the name of your ssh key there. Its private half is `~/.ssh/<that name>`.
 - `terraform -chdir=terraform init`
@@ -30,8 +30,8 @@ tend apply -f fleet.hcl --provider postgres=../bin/postgres   # PostgreSQL and b
 From nothing, Terraform takes about 2 minutes, tend 1 to 2, and `verify` 10 seconds. The
 droplets cost about $0.40 a day, and Spaces $5 a month once the account has a bucket.
 
-- One `tend apply` does both machines, although a replica starts as a copy of the
-  primary. tend has no order between hosts: the replica waits up to 5 minutes.
+- A replica starts as a copy of the primary. tend has no order between hosts, so the
+  replica waits for the primary, up to 5 minutes, and one `tend apply` does both.
 - An application in the VPC uses the database and role `app` on port 5432. The password
   is in `secrets/app.password`. By hand: `ssh -F ssh_config pg-1`.
 - The end. The first command deletes the backups too, the second the passwords, which are
@@ -44,13 +44,13 @@ droplets cost about $0.40 a day, and Spaces $5 a month once the account has a bu
 
 ## Changes
 
-- **Another replica:** add its name to `machines`. Without it again, its slot goes too: the
-  apply waits up to a minute until the primary has noticed that the replica is gone.
+- **Another replica:** add its name to `machines`. Take it out again, and its slot goes too:
+  the apply waits up to a minute until the primary has noticed that the replica is gone.
 - **A lost replica:** the same two applies make it again.
 - **A setting:** in `tend/db/reload.conf.tmpl` when a reload is enough, otherwise in
   `restart.conf.tmpl`, which restarts all servers at about the same time. PostgreSQL's
-  docs say which it is, and `verify` fails while a setting waits for a restart. To see it:
-  `ssh -F ssh_config pg-1 "runuser -u postgres -- psql -c 'show archive_timeout'"`
+  docs say which it is, and `verify` fails while a setting waits for a restart. A wrong
+  name or value stops the apply before a server gets it.
 - **A lower `max_connections`** (or another limit that a replica needs as high as its
   primary has it): first `tend apply ... --on primary`, then the same without `--on`. All
   at once, the replica does not start again.
@@ -71,7 +71,7 @@ ssh -F ssh_config pg-1 "runuser -u postgres -- touch /var/lib/postgresql/17/main
 
 Then set `primary = "pg-2"` and run the three commands from the top: `pg-1` follows
 `pg-2`, and so do other replicas. On `pg-1`, the plan forgets the roles and the database:
-no data goes, tend only leaves them to `pg-2`. In a test, writes stopped for 2 seconds.
+no data goes, tend only leaves them to `pg-2`. In two tests, writes stopped for 2 and 3 s.
 Applications find the primary with all addresses and `target_session_attrs=read-write`.
 
 If the primary is lost, only promote: the replica that has the most
@@ -86,5 +86,6 @@ on the other days, at 02:00 UTC, from whichever machine is the primary. Two full
 are kept. `./restore-drill` writes a row, restores the latest backup and all WAL to a new
 droplet, looks for the row there and destroys the droplet, in about 3 minutes.
 
-Not covered: automatic failover, connection pooling, monitoring, and restoring over the
-primary (`tend/restore/` shows the commands). Nobody is told when a backup fails.
+Not covered: automatic failover, connection pooling, monitoring, new versions of
+PostgreSQL, and restoring over the primary (`tend/restore/` shows the commands). Nobody
+is told when a backup fails.

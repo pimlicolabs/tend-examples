@@ -6,7 +6,7 @@ host "pg-drill" {
   config = ["./base", "./restore"]
   vars = {
     backups    = jsondecode(file("../postgres.json")).backups
-    backup_key = { for k, v in jsondecode(file("../secrets/backup-read.json")) : k => sensitive(v) }
+    backup_key = sensitive(jsondecode(file("../secrets/backup-read.json")))
   }
   # tend runs ssh in this directory, and the file names known_hosts without one.
   ssh_options = ["-F", "../ssh_config.drill", "-o", "UserKnownHostsFile=../known_hosts"]

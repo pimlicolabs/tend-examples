@@ -11,8 +11,8 @@ postgres_role "replicator" {
   when        = local.is_primary
   name        = "replicator"
   replication = true
-  password    = sensitive(trimspace(file("../../secrets/replicator.password")))
-  depends_on  = [systemd_service.postgresql, exec.role]
+  password    = local.password.replicator
+  depends_on  = systemd_service.postgresql
 
   lifecycle { on_remove = "forget" }
 }
@@ -20,17 +20,16 @@ postgres_role "replicator" {
 postgres_role "app" {
   when       = local.is_primary
   name       = "app"
-  password   = sensitive(trimspace(file("../../secrets/app.password")))
-  depends_on = [systemd_service.postgresql, exec.role]
+  password   = local.password.app
+  depends_on = systemd_service.postgresql
 
   lifecycle { on_remove = "forget" }
 }
 
 postgres_database "app" {
-  when       = local.is_primary
-  name       = "app"
-  owner      = "app"
-  depends_on = postgres_role.app
+  when  = local.is_primary
+  name  = "app"
+  owner = postgres_role.app.name
 
   lifecycle { on_remove = "forget" }
 }
@@ -43,7 +42,12 @@ exec "slots" {
   user         = "postgres"
   command      = file("slots.sh")
   env          = { SLOTS = local.slots }
-  unless       = "test \"$(psql -Atc \"select string_agg(slot_name, ' ' order by slot_name) from pg_replication_slots\")\" = '${local.slots}'"
   irreversible = true
-  depends_on   = [systemd_service.postgresql, postgres_role.replicator, exec.role]
+  depends_on   = [systemd_service.postgresql, postgres_role.replicator]
+
+  unless = <<-EOT
+    have=$(psql -XAtc "select string_agg(slot_name, ' ' order by slot_name) from pg_replication_slots") || exit
+    echo "The slots are: $have"
+    [ "$have" = "$SLOTS" ]
+  EOT
 }

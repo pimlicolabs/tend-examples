@@ -1,7 +1,8 @@
 #!/bin/bash
-# Checks the servers, the replication between them and the backups, and that
-# PostgreSQL answers inside the VPC only. Prints a line per check and exits 1 if
-# one failed. It writes to a table of its own, "verify", in the database app.
+# Checks the servers, the replication between them and the backups, and that nobody
+# reaches PostgreSQL from outside the VPC, or the backups without a key. Prints a line
+# per check and exits 1 if one failed. It writes to a table of its own, "verify", in the
+# database app.
 cd "$(dirname "$0")" || exit 1
 
 pg=$(cat postgres.json) || exit 1
@@ -21,7 +22,9 @@ check() { # check <text> <command...>: up to 10 tries
 is() { [ "$("${@:2}")" = "$1" ]; } # is <expected> <command...>
 sql() { runuser -u postgres -- psql -XAtc "$1"; }
 app() { PGCONNECT_TIMEOUT=5 psql -XAt "host=$1 user=app dbname=app" -c "$2"; } # over the VPC, as an application
+public_ports() { ss -Hltn | awk '{ print $4 }' | grep -vE "^(127\.|\[::1\]:|$address:)" | sed 's/.*://' | sort -u; }
 cd /
+check "only ssh listens on more than localhost and the VPC" is 22 public_ports
 check "no setting waits for a restart" is 0 sql "select count(*) from pg_settings where pending_restart"
 check "the backup timers are on" systemctl is-active pgbackrest-full.timer pgbackrest-diff.timer
 COMMON
@@ -75,6 +78,9 @@ outside() { # No answer at all (124) is the cloud firewall.
     timeout 3 bash -c "</dev/tcp/$ip/5432" 2>/dev/null
     [ $? = 124 ] && echo "ok    outside: 5432 on $name ($ip) is filtered" || echo "FAIL  outside: 5432 on $name ($ip) is open or refused, not filtered"
   done < <(jq -r '.machines | to_entries[] | "\(.key) \(.value.ip)"' <<<"$pg")
+  bucket=$(jq -r '.backups | "https://\(.bucket).\(.endpoint)"' <<<"$pg")
+  codes=$(curl -s -m 10 -o /dev/null -o /dev/null -w '%{http_code} ' "$bucket/" "$bucket/pgbackrest/backup/main/backup.info")
+  [ "$codes" = "403 403 " ] && echo "ok    outside: the bucket and the backups need a key" || echo "FAIL  outside: the bucket and a file in it answer $codes, not 403, without a key"
   echo "done  outside"
 }
 
