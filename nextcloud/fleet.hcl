@@ -25,7 +25,7 @@ host "cloud" {
 # The second machine that ./restore-drill makes, while there is one. It starts from the
 # latest backup and makes none.
 hosts {
-  for_each = { for path in fileset(".", "drill.json") : "drill" => jsondecode(file(path)) }
+  for_each = fileexists("drill.json") ? { drill = jsondecode(file("drill.json")) } : {}
   vars = {
     domain  = each.value.domain
     volume  = each.value.volume
