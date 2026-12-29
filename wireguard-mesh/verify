@@ -38,22 +38,33 @@ for db in ${dbs//,/ }; do check "postgresql on $db sees $address" sql "$db"; don
 MEMBER
 )
 
-# This part runs on a node: what listens there, beyond the machine itself, is exactly
-# ssh, WireGuard, and these ports on the mesh address: verify <own name> <own address> <ports...>
-listen=$(cat <<'LISTEN'
-me=$1 address=$2; shift 2
-want=$({ printf '%s\n' "tcp 0.0.0.0:22" "tcp [::]:22" "udp 0.0.0.0:51820" "udp [::]:51820"; printf "tcp $address:%s\n" "$@"; } | sort)
-have=$(ss -lntuH | awk '$5 !~ /^(127\.|\[::1\])/ { print $1, $5 }' | sort -u)
-if [ "$have" = "$want" ]; then echo "ok    $me: beside ssh and WireGuard, only $* listen, on $address"
-else echo "FAIL  $me: what listens (>) is not what should (<):" $(diff <(echo "$want") <(echo "$have") | grep '^[<>]'); fi
-LISTEN
+# This part runs on a node. WireGuard has exactly the peers of mesh.json: a key that was
+# taken out opens nothing. And what listens there, beyond the machine itself, is exactly
+# ssh, WireGuard, and these ports on the mesh address:
+# verify <own name> <own address> <key=address/32,...> <ports...>
+node_only=$(cat <<'NODE'
+me=$1 address=$2 peers=$3; shift 3
+only() { # only <text> <wanted> <found>
+  if [ "$2" = "$3" ]; then echo "ok    $me: $1"
+  else echo "FAIL  $me: $1: wanted (<), found (>):" $(diff <(echo "$2") <(echo "$3") | grep '^[<>]'); fi
+}
+only "WireGuard has the peers of mesh.json, and no other" "$(tr , '\n' <<<"$peers" | sort)" "$(wg show wg0 allowed-ips | tr '\t' = | sort)"
+only "beside ssh and WireGuard, only $* listen, on $address" \
+  "$({ printf '%s\n' "tcp 0.0.0.0:22" "tcp [::]:22" "udp 0.0.0.0:51820" "udp [::]:51820"; printf "tcp $address:%s\n" "$@"; } | sort)" \
+  "$(ss -lntuH | awk '$5 !~ /^(127\.|\[::1\])/ { print $1, $5 }' | sort -u)"
+NODE
 )
+
+# keys <name>: the peers of this node are every other node and every client.
+keys() {
+  jq -r --arg me "$1" '[.nodes + .clients | to_entries[] | select(.key != $me).value | "\(.public_key)=\(.mesh_ip)/32"] | join(",")' mesh.json
+}
 
 node() { # node <name> <mesh address>
   # shellcheck disable=SC2046,SC2086 # the peers and the ports are words
   ssh -F ssh_config "$1" bash -s -- "$1" "$2" wg0 "${dbs:--}" $peers <<<"$member"$'\ntrue' &&
-    ssh -F ssh_config "$1" bash -s -- "$1" "$2" $(jq -r --arg me "$1" '[8080, 9100] +
-      (.[$me].groups | map({db: [5432, 9187], monitoring: [9090, 3000]}[.] // []) | add // []) | .[]' <<<"$nodes") <<<"$listen" &&
+    ssh -F ssh_config "$1" bash -s -- "$1" "$2" "$(keys "$1")" $(jq -r --arg me "$1" '[8080, 9100] +
+      (.[$me].groups | map({db: [5432, 9187], monitoring: [9090, 3000]}[.] // []) | add // []) | .[]' <<<"$nodes") <<<"$node_only" &&
     echo "done  $1"
 }
 

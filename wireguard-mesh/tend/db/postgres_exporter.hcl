@@ -1,26 +1,11 @@
 # PostgreSQL's metrics for Prometheus, on the mesh address only.
 
-locals {
-  # An upgrade is an edit of both. The checksum is in the release's sha256sums.txt.
-  postgres_exporter = {
-    version = "0.21.1"
-    sha256  = "02f316da4e9e409749d6f3b25102d3561cb408023110f3653f6514548926ff0c"
-  }
-}
-
-# The version is in the path too: tend looks at the content alone, so without it a new
-# version with the old checksum would change nothing, and say nothing.
-download "postgres_exporter" {
-  url    = "https://github.com/prometheus-community/postgres_exporter/releases/download/v${local.postgres_exporter.version}/postgres_exporter-${local.postgres_exporter.version}.linux-amd64.tar.gz"
-  path   = "/var/cache/postgres_exporter-${local.postgres_exporter.version}.tar.gz"
-  sha256 = local.postgres_exporter.sha256
-}
-
-archive "postgres_exporter" {
-  path             = "/opt/postgres_exporter"
-  source           = download.postgres_exporter.path
-  sha256           = download.postgres_exporter.sha256
-  strip_components = 1
+# An upgrade is an edit of the version and the checksum.
+module "postgres_exporter" {
+  source     = "../modules/release"
+  repository = "prometheus-community/postgres_exporter"
+  version    = "0.21.1"
+  sha256     = "02f316da4e9e409749d6f3b25102d3561cb408023110f3653f6514548926ff0c"
 }
 
 # No password: over the local socket PostgreSQL lets a system user in as the role
@@ -38,7 +23,7 @@ systemd_service "postgres_exporter" {
     Description=Prometheus exporter for PostgreSQL
 
     [Service]
-    ExecStart=${archive.postgres_exporter.path}/postgres_exporter --web.listen-address=${var.mesh_ip}:9187
+    ExecStart=${module.postgres_exporter.path}/postgres_exporter --web.listen-address=${var.mesh_ip}:9187
     Environment="DATA_SOURCE_NAME=host=/run/postgresql dbname=postgres"
     User=${postgres_role.exporter.name}
     DynamicUser=yes
@@ -47,6 +32,6 @@ systemd_service "postgres_exporter" {
     [Install]
     WantedBy=multi-user.target
   EOT
-  restarted_by = archive.postgres_exporter
+  restarted_by = module.postgres_exporter
   depends_on   = sysctl.nonlocal_bind
 }
