@@ -1,5 +1,6 @@
-# Builds of your own
+# Builds and downloaded agents
 /bin/
+/*/tend-linux-amd64
 # Made by Terraform and ssh in each example. The state and secrets/ hold private keys.
 .terraform/
 *.tfstate*

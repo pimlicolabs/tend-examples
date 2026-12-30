@@ -12,7 +12,8 @@ for one small web server that shows that the cluster works.
 
 ## First time
 
-1. Get tend as the README one level up says, and `jq`. Set `DIGITALOCEAN_TOKEN`.
+1. [Install tend and the other tools](../README.md#before-you-start) and set
+   `DIGITALOCEAN_TOKEN`.
 2. In `terraform/nodes.auto.tfvars`, set `ssh_key` to an ssh key that your DigitalOcean
    account has, and its private half on your machine.
 3. `chmod 700 . && terraform -chdir=terraform init`. The Terraform state and `secrets/`

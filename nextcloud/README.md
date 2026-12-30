@@ -11,9 +11,9 @@ files on a volume, a certificate of Let's Encrypt, and an encrypted backup every
 - `verify`, a script: checks the site from outside, with an account of its own, `verify`
 - `restore-drill`, a script: restores the latest backup to a second machine, and looks at it
 
-First [get tend](../README.md#the-tend-they-need), and put a
-DigitalOcean token with full access into `DIGITALOCEAN_TOKEN`. The scripts also need `jq`,
-`curl` and `openssl`. In `terraform/cloud.auto.tfvars`, set `ssh_key` to the name of an ssh key
+First [install tend and the other tools](../README.md#before-you-start). Put a
+DigitalOcean token in `DIGITALOCEAN_TOKEN`. The scripts also need `curl` and `openssl`.
+In `terraform/cloud.auto.tfvars`, set `ssh_key` to the name of an ssh key
 of your account, whose private half is `~/.ssh/<name>`, and put your users in the place of
 alice and bob. Then:
 

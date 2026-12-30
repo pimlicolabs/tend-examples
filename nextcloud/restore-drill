@@ -8,6 +8,18 @@
 cd "$(dirname "$0")" || exit 1
 set -euo pipefail
 
+keep=false
+if [[ ${1:-} == --keep ]]; then keep=true; shift; fi
+# Accept only the agent flag. Other apply flags could change which hosts we touch.
+if (( $# )); then
+  if [[ $# != 2 || $1 != --agent-binary || $2 != linux/amd64=?* ]]; then
+    echo "Usage: $0 [--keep] [--agent-binary linux/amd64=./tend-linux-amd64]" >&2
+    exit 2
+  fi
+  agent=${2#*=}
+  [[ -f $agent && -r $agent && -s $agent ]] || { echo "Missing or empty agent: $agent" >&2; exit 1; }
+fi
+
 drill() { terraform -chdir=terraform/drill "$@"; }
 destroy="terraform -chdir=terraform/drill destroy"
 
@@ -22,7 +34,7 @@ end() {
   echo "== deleting the machine"
   drill destroy -auto-approve -input=false >/dev/null
 }
-if [ "${1:-}" = --keep ]; then
+if "$keep"; then
   trap 'echo "The machine stays, and costs money: ssh -F drill.ssh_config drill. To delete it: $destroy"' EXIT
 else
   trap end EXIT
@@ -33,7 +45,7 @@ drill apply -auto-approve -input=false >/dev/null
 
 echo "== Nextcloud from the latest backup"
 start=$SECONDS
-tend apply -y -f fleet.hcl --on drill | tail -n 3
+tend apply -y -f fleet.hcl --on drill "$@" | tail -n 3
 echo "tend took $((SECONDS - start)) s"
 
 echo "== is it the same Nextcloud?"

@@ -1,9 +1,9 @@
 # tend examples
 
-Whole setups on real machines, configured with [tend](https://github.com/pimlicolabs/tendctl).
-Each directory is one example: Terraform makes the machines at DigitalOcean, tend
-configures them, and a `verify` script checks the result from outside. In each,
-`terraform/` is Terraform's, and `fleet.hcl` with `tend/` is tend's.
+Whole setups on real machines, configured with [tend](https://tendctl.dev/).
+Each directory has Terraform files to create machines at DigitalOcean, a
+[tend fleet](https://tendctl.dev/docs/guides/fleets/) to configure them and a
+`verify` script to check the result from outside.
 
 | Example | What it sets up |
 |---|---|
@@ -13,38 +13,49 @@ configures them, and a `verify` script checks the result from outside. In each,
 | [nextcloud](nextcloud/) | Nextcloud on one server without Docker: nginx, PHP, PostgreSQL, Redis, a certificate, nightly backups to a bucket and a drill that restores them |
 | [tailscale-host](tailscale-host/) | A server that joins your Tailscale network by itself, with only ssh open to the internet |
 
+## Before you start
+
+- [Install tend](https://tendctl.dev/docs/install/) v0.5.0 or later and run
+  `tend --version` to check that it is on your `PATH`. When an example uses
+  PostgreSQL, tend downloads the pinned [provider](https://tendctl.dev/docs/guides/providers/)
+  automatically. No GitHub token is needed.
+- Install Terraform 1.9 or later, OpenSSH and `jq`. The verification scripts
+  use Bash and GNU coreutils, including `timeout`. On a Mac, install
+  [coreutils](https://formulae.brew.sh/formula/coreutils) and add its `gnubin`
+  directory to your `PATH`. Each example lists any extra tools it needs.
+- Set `DIGITALOCEAN_TOKEN` in your environment. In the example's
+  `terraform/*.auto.tfvars`, replace `tend-sandbox` with your DigitalOcean SSH
+  key name and set the matching private key path where shown.
+- `postgres-replica` and `nextcloud` also need permission to create Spaces keys.
+  Spaces is a paid subscription.
+
+The examples use Linux amd64 droplets. From a Mac or an ARM Linux machine, get
+the [Linux amd64 binary](https://tendctl.dev/docs/install/#another-platform)
+of the same tend release in the example directory. Add
+`--agent-binary linux/amd64=./tend-linux-amd64` to `tend plan`, `tend apply`
+and the optional `./restore-drill` commands.
+
 ## Running one
 
-Every example needs a DigitalOcean token in `DIGITALOCEAN_TOKEN`, Terraform, and
-tend on your `PATH`. Its README has the commands; they are always these:
+Follow the README in the directory you chose. Here is a complete run for the
+[k3s cluster](k3s-cluster/README.md#first-time) from a Linux amd64 machine.
+Set your SSH key in `k3s-cluster/terraform/nodes.auto.tfvars` first. The
+`--parallel 1` flag lets each node come up before the next one starts.
 
 ```sh
-terraform -chdir=terraform init     # once
-terraform -chdir=terraform apply    # the machines
-tend apply -f fleet.hcl             # what runs on them (some examples add a flag)
-./verify                            # does it work?
+cd k3s-cluster &&
+  chmod 700 . &&
+  terraform -chdir=terraform init &&
+  terraform -chdir=terraform apply &&
+  tend validate -f fleet.hcl &&
+  tend apply -f fleet.hcl --parallel 1 &&
+  ./verify
 ```
 
-`terraform -chdir=terraform destroy` ends it. The machines cost money
-until then.
+Terraform writes the JSON inventory and `ssh_config` that tend needs. If
+Terraform fails, fix the error and run its apply again before running tend.
+Keep the Terraform state and `secrets/` private.
 
-- `postgres-replica` and `nextcloud` keep their backups in a Spaces bucket. The
-  token has to be allowed to make Spaces keys, and Spaces is a subscription of
-  the account.
-- While `terraform apply` changes a machine, and after one that failed, the JSON
-  file and `ssh_config` that it writes are missing, and tend says so. Run it again.
-
-## The tend they need
-
-[tend v0.5.0](https://github.com/pimlicolabs/tendctl/releases/tag/v0.5.0) or later, as `tend`
-on your `PATH`. The examples that use PostgreSQL also use tend's `postgres` provider, which
-tend downloads by itself. There is no build of tend for a Mac yet:
-[its guide](https://github.com/pimlicolabs/tendctl/blob/main/site/docs/src/content/docs/guides/macos.mdx)
-says how to make one.
-
-While these repositories are private, tend needs a token that can read
-`pimlicolabs/tend-providers` for that download:
-
-```sh
-export GH_TOKEN=$(gh auth token)
-```
+**The machines cost money until you destroy them.** Run
+`terraform -chdir=terraform destroy` in the same example directory when
+finished. This also deletes any backups the example kept in Spaces.

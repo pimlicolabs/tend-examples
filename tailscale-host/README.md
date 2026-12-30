@@ -12,7 +12,8 @@ reaches only ssh. One droplet as it is, and as many as you put in the list.
 
 ## First time
 
-1. Get tend as the README one level up says, and Terraform and `jq`. Set `DIGITALOCEAN_TOKEN`.
+1. [Install tend and the other tools](../README.md#before-you-start) and set
+   `DIGITALOCEAN_TOKEN`.
 2. In `terraform/hosts.auto.tfvars`, set `ssh_key` to an ssh key that your DigitalOcean
    account has, and its private half on your machine.
 3. Give your tailnet a tag for servers, in its
