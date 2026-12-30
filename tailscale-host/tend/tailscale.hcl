@@ -19,19 +19,13 @@ systemd_service "tailscaled" {
   depends_on = apt_package.tailscale
 }
 
-# The key that lets the host into your tailnet. It is needed for the login only.
-file "authkey" {
-  path    = "/etc/tailscale-authkey"
-  content = sensitive(file("../secrets/authkey"))
-  mode    = "0600"
-}
-
 # No type of tend logs in to Tailscale. "status" fails when the host is logged out, waits
 # for an approval, or was stopped with "tailscale down": then this brings it back. In the
 # tailnet, the host has the name that it has itself.
 exec "login" {
   unless     = "tailscale status --peers=false"
-  command    = "tailscale up --auth-key=file:${file.authkey.path} --timeout=60s"
+  command    = "tailscale up --auth-key=file:/dev/stdin --timeout=60s"
+  stdin      = ephemeral(env("TS_AUTHKEY"))
   undo       = "tailscale logout"
   depends_on = systemd_service.tailscaled
 }
