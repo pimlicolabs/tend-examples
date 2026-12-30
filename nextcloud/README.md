@@ -11,11 +11,12 @@ files on a volume, a certificate of Let's Encrypt, and an encrypted backup every
 - `verify`, a script: checks the site from outside, with an account of its own, `verify`
 - `restore-drill`, a script: restores the latest backup to a second machine, and looks at it
 
-First [install tend and the other tools](../README.md#before-you-start). Put a
-DigitalOcean token in `DIGITALOCEAN_TOKEN`. The scripts also need `curl` and `openssl`.
-In `terraform/cloud.auto.tfvars`, set `ssh_key` to the name of an ssh key
-of your account, whose private half is `~/.ssh/<name>`, and put your users in the place of
-alice and bob. Then:
+First [install tend and the other tools](../README.md#before-you-start). Use a build
+of tend with `ephemeral()` support. Version 0.5.0 predates this feature.
+Put a DigitalOcean token in `DIGITALOCEAN_TOKEN`. The scripts also need `curl` and
+`openssl`. In `terraform/cloud.auto.tfvars`, set `ssh_key` to the name of an ssh key of
+your account, whose private half is `~/.ssh/<name>`, and put your users in the place
+of alice and bob. Run the following commands from this directory.
 
 ```sh
 terraform -chdir=terraform init
@@ -52,8 +53,10 @@ their new config.
 - **A user who leaves the list** can't log in any more, and what they shared is hidden, but
   their files stay. Back in the list, all of it is there again, with the old password. To
   delete the files too: `ssh -F ssh_config cloud occ user:delete <name>`.
-- **Names, and the passwords** in `secrets/users/`, are the first ones: users change them in the
-  browser. On the machine, root can read these passwords in tend's state.
+- **Initial passwords** stay in Terraform's state and `secrets/users/`. tend reads one only
+  when `occ user:add` creates an account. Group changes and re-enabling accounts need no
+  password. Users can change their name and password in the browser. Older copies of
+  tend's state can still contain passwords from before this change.
 - **Settings made in the browser** stay if tend's config does not name them. Apps can't be
   installed there.
 

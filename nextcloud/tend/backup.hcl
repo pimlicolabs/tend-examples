@@ -70,5 +70,5 @@ exec "first_backup" {
   command      = "systemctl start nextcloud-backup.service"
   creates      = "${directory.dump.path}/nextcloud.pgdump"
   irreversible = true
-  depends_on   = [systemd_service.backup, exec.user, systemd_service.nginx]
+  depends_on   = [systemd_service.backup, exec.user_access, systemd_service.nginx]
 }
