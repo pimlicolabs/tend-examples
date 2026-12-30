@@ -25,6 +25,7 @@ file "php_fpm" {
 # A reload reads php.ini too, and new code of Nextcloud.
 systemd_service "php" {
   name        = "php${local.php}-fpm"
+  running     = true
   reloaded_by = [file.php_ini, file.php_fpm, user.www_data, archive.nextcloud, archive.app]
 }
 
@@ -42,6 +43,7 @@ exec "certificate" {
 # The package's timer renews it, twice a day if it is due.
 systemd_service "certbot" {
   name       = "certbot.timer"
+  running    = true
   depends_on = apt_package.all
 }
 
@@ -61,5 +63,6 @@ file "nginx" {
 
 systemd_service "nginx" {
   name        = "nginx"
+  running     = true
   reloaded_by = file.nginx
 }

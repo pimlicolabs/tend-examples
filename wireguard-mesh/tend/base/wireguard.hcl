@@ -28,6 +28,7 @@ file "wg0" {
 # interface and the other tunnels alone.
 systemd_service "wg0" {
   name        = "wg-quick@wg0"
+  running     = true
   reloaded_by = file.wg0
 }
 

@@ -98,6 +98,7 @@ sysctl "nonlocal_bind" {
 
 systemd_service "postgresql" {
   name         = "postgresql@17-main"
+  running      = true
   restarted_by = file.restart_conf
   reloaded_by  = [file.reload_conf, file_block.pg_hba]
   depends_on   = [exec.clone, sysctl.nonlocal_bind]

@@ -15,6 +15,7 @@ apt_package "tailscale" {
 
 systemd_service "tailscaled" {
   name       = "tailscaled"
+  running    = true
   depends_on = apt_package.tailscale
 }
 

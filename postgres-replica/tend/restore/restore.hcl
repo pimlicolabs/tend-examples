@@ -27,5 +27,6 @@ exec "restore" {
 
 systemd_service "postgresql" {
   name       = "postgresql@17-main"
+  running    = true
   depends_on = [exec.restore, file.restore_conf]
 }
