@@ -1,7 +1,7 @@
 # The database machines, and which of them is the primary. The others are its
 # replicas. After an edit of the list:
 #   terraform -chdir=terraform apply
-#   tend apply -f fleet.hcl --provider postgres=../bin/postgres
+#   tend apply -f fleet.hcl
 #
 # Another primary takes more than an edit: see "Another primary" in the README.
 

@@ -14,8 +14,8 @@ All of it answers on the mesh only.
 
 ## First time
 
-1. Get tend and its postgres provider as the README one level up says, and Terraform,
-   Docker and `jq`. Put a DigitalOcean token in `DIGITALOCEAN_TOKEN`.
+1. Get tend as the README one level up says, and Terraform, Docker and `jq`. Put a
+   DigitalOcean token in `DIGITALOCEAN_TOKEN`.
 2. In `terraform/nodes.auto.tfvars`, set `ssh_key` to a key that your DigitalOcean account
    has. Keep the client `standin` in the list: `verify` joins the mesh as that one.
 3. `chmod 700 . && terraform -chdir=terraform init`. Terraform's state holds private keys.
@@ -26,7 +26,7 @@ The first time and after any edit, in this directory:
 
 ```sh
 terraform -chdir=terraform apply    # droplets, keys, mesh.json, client configs
-tend apply -f fleet.hcl --provider postgres=../bin/postgres   # WireGuard and services
+tend apply -f fleet.hcl             # WireGuard and services
 ./verify
 ```
 

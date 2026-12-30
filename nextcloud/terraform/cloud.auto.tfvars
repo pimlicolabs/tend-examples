@@ -1,5 +1,5 @@
 # The apps and the users of this Nextcloud. After an edit:
-#   terraform -chdir=terraform apply && tend apply -f fleet.hcl --provider postgres=../bin/postgres
+#   terraform -chdir=terraform apply && tend apply -f fleet.hcl
 # Its version is in tend/nextcloud.hcl.
 
 # Which apps are on and off. An app that is in neither list stays as it is. One that

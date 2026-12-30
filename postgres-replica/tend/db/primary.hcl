@@ -1,7 +1,11 @@
 # What only the primary makes. Replicas get the roles and the database with the
 # data, so when another machine becomes the primary, this one forgets them.
 
-provider "postgres" {}
+provider "postgres" {
+  source  = "github.com/pimlicolabs/tend-providers/postgres"
+  version = "0.1.0"
+  sha256  = "e6e02b7cc1032803a8ead98b1d848a804ca45e066289021ede6fbaeac0297fcb"
+}
 
 locals {
   slots = local.is_primary ? join(" ", sort([for name in keys(fleet.groups.replica) : replace(name, "-", "_")])) : ""

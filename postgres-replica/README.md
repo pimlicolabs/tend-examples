@@ -13,8 +13,8 @@ answers inside the VPC only.
 
 First, once:
 
-- Install Terraform 1.9 or newer and `jq`. The README one level up says how to get tend
-  and its postgres provider, which you build yourself, with Go.
+- Install Terraform 1.9 or newer and `jq`. The README one level up says which
+  tend you need.
 - Put a DigitalOcean token in `DIGITALOCEAN_TOKEN`. In `terraform/machines.auto.tfvars`,
   set `ssh_key` to the name of your ssh key there. Its private half is `~/.ssh/<that name>`.
 - `terraform -chdir=terraform init`
@@ -23,7 +23,7 @@ Then, and after every edit, also of the list of machines in that file:
 
 ```sh
 terraform -chdir=terraform apply                              # machines, bucket, passwords
-tend apply -f fleet.hcl --provider postgres=../bin/postgres   # PostgreSQL and backups
+tend apply -f fleet.hcl                                       # PostgreSQL and backups
 ./verify                                                      # does it all work?
 ```
 

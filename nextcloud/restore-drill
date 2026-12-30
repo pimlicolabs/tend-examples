@@ -33,7 +33,7 @@ drill apply -auto-approve -input=false >/dev/null
 
 echo "== Nextcloud from the latest backup"
 start=$SECONDS
-tend apply -y -f fleet.hcl --on drill --provider postgres=../bin/postgres | tail -n 3
+tend apply -y -f fleet.hcl --on drill | tail -n 3
 echo "tend took $((SECONDS - start)) s"
 
 echo "== is it the same Nextcloud?"

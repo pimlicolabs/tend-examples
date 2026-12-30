@@ -36,16 +36,15 @@ until then.
 
 ## The tend they need
 
-tend on your `PATH`, newer than v0.4.0: the configs use functions that came after it.
-The examples that use PostgreSQL also need tend's `postgres` provider, which releases
-do not include yet. Build both from a checkout of tendctl at the version you want; a
-provider only works with the tend of the same version:
+[tend v0.5.0](https://github.com/pimlicolabs/tendctl/releases/tag/v0.5.0) or later, as `tend`
+on your `PATH`. The examples that use PostgreSQL also use tend's `postgres` provider, which
+tend downloads by itself. There is no build of tend for a Mac yet:
+[its guide](https://github.com/pimlicolabs/tendctl/blob/main/site/docs/src/content/docs/guides/macos.mdx)
+says how to make one.
+
+While these repositories are private, tend needs a token that can read
+`pimlicolabs/tend-providers` for that download:
 
 ```sh
-git -C ~/src/tendctl checkout main
-./build-tend ~/src/tendctl postgres   # tend and the postgres provider, into bin/
-export PATH="$PWD/bin:$PATH"
+export GH_TOKEN=$(gh auth token)
 ```
-
-An example that uses a provider says so, and takes it as
-`--provider postgres=../bin/postgres`.

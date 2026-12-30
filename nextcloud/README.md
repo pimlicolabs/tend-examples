@@ -11,7 +11,7 @@ files on a volume, a certificate of Let's Encrypt, and an encrypted backup every
 - `verify`, a script: checks the site from outside, with an account of its own, `verify`
 - `restore-drill`, a script: restores the latest backup to a second machine, and looks at it
 
-First [get tend with its postgres provider](../README.md#the-tend-they-need), and put a
+First [get tend](../README.md#the-tend-they-need), and put a
 DigitalOcean token with full access into `DIGITALOCEAN_TOKEN`. The scripts also need `jq`,
 `curl` and `openssl`. In `terraform/cloud.auto.tfvars`, set `ssh_key` to the name of an ssh key
 of your account, whose private half is `~/.ssh/<name>`, and put your users in the place of
@@ -20,7 +20,7 @@ alice and bob. Then:
 ```sh
 terraform -chdir=terraform init
 terraform -chdir=terraform apply                              # machine and bucket: 2 minutes
-tend apply -f fleet.hcl --provider postgres=../bin/postgres   # Nextcloud: 3 to 4 minutes
+tend apply -f fleet.hcl                                       # Nextcloud: 3 to 4 minutes
 ./verify                                                      # does it work?
 ```
 

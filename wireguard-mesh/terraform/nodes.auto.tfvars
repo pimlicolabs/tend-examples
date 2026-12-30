@@ -1,5 +1,5 @@
 # The machines and the clients of the mesh. After an edit:
-#   terraform -chdir=terraform apply && tend apply -f fleet.hcl --provider postgres=../bin/postgres
+#   terraform -chdir=terraform apply && tend apply -f fleet.hcl
 #
 # A number is the last part of the mesh address: 1 is 10.77.0.1. It is unique
 # over both lists and stays with its machine: never renumber, only add or remove.

@@ -2,7 +2,11 @@
 # locks and as a cache. All of it is reached through sockets, so nothing of it
 # listens on the network and nothing of it needs a password.
 
-provider "postgres" {}
+provider "postgres" {
+  source  = "github.com/pimlicolabs/tend-providers/postgres"
+  version = "0.1.0"
+  sha256  = "e6e02b7cc1032803a8ead98b1d848a804ca45e066289021ede6fbaeac0297fcb"
+}
 
 # DigitalOcean mounts a new volume by itself, at /mnt/<its name>. Here it gets a place
 # that is the same on every machine.
