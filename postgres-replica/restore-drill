@@ -5,6 +5,16 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Accept only the agent flag. Other apply flags could change which hosts we touch.
+if (( $# )); then
+  if [[ $# != 2 || $1 != --agent-binary || $2 != linux/amd64=?* ]]; then
+    echo "Usage: $0 [--agent-binary linux/amd64=./tend-linux-amd64]" >&2
+    exit 2
+  fi
+  agent=${2#*=}
+  [[ -f $agent && -r $agent && -s $agent ]] || { echo "Missing or empty agent: $agent" >&2; exit 1; }
+fi
+
 primary=$(jq -r .primary postgres.json)
 row="$(date +%s)-$RANDOM"
 postgres() { # postgres <ssh_config> <machine> <sql>
@@ -30,7 +40,7 @@ terraform -chdir=terraform/drill init -input=false >/dev/null
 terraform -chdir=terraform/drill apply -auto-approve -input=false -no-color | grep '^Apply'
 
 echo "== the latest backup on it"
-tend apply -f tend/drill.hcl --yes
+tend apply -f tend/drill.hcl --yes "$@"
 
 for _ in {1..60}; do # it is still replaying WAL at first
   found=$(postgres ssh_config.drill pg-drill "select at from drill where id = '$row'" 2>/dev/null) || true

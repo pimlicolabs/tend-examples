@@ -13,8 +13,7 @@ answers inside the VPC only.
 
 First, once:
 
-- Install Terraform 1.9 or newer and `jq`. The README one level up says which
-  tend you need.
+- [Install tend and the other tools](../README.md#before-you-start).
 - Put a DigitalOcean token in `DIGITALOCEAN_TOKEN`. In `terraform/machines.auto.tfvars`,
   set `ssh_key` to the name of your ssh key there. Its private half is `~/.ssh/<that name>`.
 - `terraform -chdir=terraform init`
