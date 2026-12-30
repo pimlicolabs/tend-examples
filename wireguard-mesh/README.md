@@ -14,8 +14,8 @@ All of it answers on the mesh only.
 
 ## First time
 
-1. Get tend as the README one level up says, and Terraform, Docker and `jq`. Put a
-   DigitalOcean token in `DIGITALOCEAN_TOKEN`.
+1. [Install tend and the other tools](../README.md#before-you-start), plus Docker
+   for `./verify`. Set `DIGITALOCEAN_TOKEN`.
 2. In `terraform/nodes.auto.tfvars`, set `ssh_key` to a key that your DigitalOcean account
    has. Keep the client `standin` in the list: `verify` joins the mesh as that one.
 3. `chmod 700 . && terraform -chdir=terraform init`. Terraform's state holds private keys.
