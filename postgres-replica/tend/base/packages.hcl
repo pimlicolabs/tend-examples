@@ -20,7 +20,6 @@ file "createcluster" {
 }
 
 apt_package "postgres" {
-  for_each   = toset(["postgresql-17", "pgbackrest"])
-  name       = each.key
+  names      = ["postgresql-17", "pgbackrest"]
   depends_on = [apt_repository.pgdg, file.createcluster]
 }
